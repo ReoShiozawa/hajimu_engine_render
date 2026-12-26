@@ -1,5 +1,13 @@
 # hajimu_engine_render
 
+**v1.4.2** | 描画待ちのスプライトと文字を、対応するGPU資源の解放前に描画。
+
+```sh
+hajimu pkg add engine_render
+hajimu pkg audit
+```
+
+
 > **はじむ言語**向け SDL2 + OpenGL 3.3 Core Profile 2D レンダリングエンジン
 
 スプライト・図形・テキスト描画、カメラ制御、キーボード/マウス入力を統合した  
