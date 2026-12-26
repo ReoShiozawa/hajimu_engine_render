@@ -76,6 +76,8 @@ void eng_free_texture(ENG_Renderer* r, ENG_TexID id) {
     if (slot < 0 || slot >= ENG_MAX_TEXTURES) return;
     if (!r->textures[slot].used) return;
 
+    if (r->batch.quad_count && r->batch.use_tex && r->batch.current_tex == r->textures[slot].gl_id)
+        eng_batch_flush(r);
     glDeleteTextures(1, &r->textures[slot].gl_id);
     memset(&r->textures[slot], 0, sizeof(r->textures[slot]));
     r->tex_count--;

@@ -89,3 +89,17 @@ endif()
 target_compile_options(engine_render PRIVATE
     -O2 -Wall -Wextra -Wno-unused-parameter
 )
+
+option(ENGINE_GL_TESTS "Build SDL/OpenGL regression tests (display required)" OFF)
+if(ENGINE_GL_TESTS AND UNIX)
+    enable_testing()
+    add_executable(texture_queue tests/test_texture_queue.c)
+    target_include_directories(texture_queue PRIVATE include src ${SDL2_INCLUDE_DIRS})
+    target_link_libraries(texture_queue PRIVATE engine_render ${SDL2_LIBRARIES})
+    if(APPLE)
+        target_link_libraries(texture_queue PRIVATE "-framework OpenGL")
+    else()
+        target_link_libraries(texture_queue PRIVATE GL m)
+    endif()
+    add_test(NAME texture_queue COMMAND texture_queue)
+endif()

@@ -244,6 +244,8 @@ void eng_free_font(ENG_Renderer* r, ENG_FontID id) {
     if (slot < 0 || slot >= ENG_MAX_FONTS) return;
     ENG_FontEntry* fe = &r->fonts[slot];
     if (!fe->used) return;
+    if (r->batch.quad_count && r->batch.use_tex && r->batch.current_tex == fe->atlas_tex)
+        eng_batch_flush(r);
     glDeleteTextures(1, &fe->atlas_tex);
     free(fe->glyphs);
     free(fe->font_info);

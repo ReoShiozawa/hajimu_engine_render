@@ -257,22 +257,25 @@ double eng_fps(ENG_Renderer* r)   { return r ? r->fps   : 0.0; }
 
 /* ── 入力 ───────────────────────────────────────────────*/
 bool  eng_key_down(ENG_Renderer* r, ENG_Key key) {
-    return r && (int)key < 512 && r->key_state[(int)key];
+    return r && (unsigned)key < sizeof(r->key_prev) && r->key_state[(int)key];
 }
 bool  eng_key_pressed(ENG_Renderer* r, ENG_Key key) {
-    return r && (int)key < 512 && r->key_state[(int)key] && !r->key_prev[(int)key];
+    return r && (unsigned)key < sizeof(r->key_prev) && r->key_state[(int)key] && !r->key_prev[(int)key];
 }
 bool  eng_key_released(ENG_Renderer* r, ENG_Key key) {
-    return r && (int)key < 512 && !r->key_state[(int)key] && r->key_prev[(int)key];
+    return r && (unsigned)key < sizeof(r->key_prev) && !r->key_state[(int)key] && r->key_prev[(int)key];
 }
 float eng_mouse_x(ENG_Renderer* r)            { return r ? r->mouse_x : 0.0f; }
 float eng_mouse_y(ENG_Renderer* r)            { return r ? r->mouse_y : 0.0f; }
-bool  eng_mouse_down(ENG_Renderer* r, int b)  { return r && (r->mouse_state & SDL_BUTTON(b)); }
+static uint32_t button_mask(int b) {
+    return b >= 1 && b <= 32 ? UINT32_C(1) << (b - 1) : 0;
+}
+bool  eng_mouse_down(ENG_Renderer* r, int b)  { return r && (r->mouse_state & button_mask(b)); }
 bool  eng_mouse_pressed(ENG_Renderer* r, int b) {
-    return r && (r->mouse_state & SDL_BUTTON(b)) && !(r->mouse_prev & SDL_BUTTON(b));
+    return r && (r->mouse_state & button_mask(b)) && !(r->mouse_prev & button_mask(b));
 }
 bool  eng_mouse_released(ENG_Renderer* r, int b) {
-    return r && !(r->mouse_state & SDL_BUTTON(b)) && (r->mouse_prev & SDL_BUTTON(b));
+    return r && !(r->mouse_state & button_mask(b)) && (r->mouse_prev & button_mask(b));
 }
 float eng_mouse_wheel(ENG_Renderer* r) { return r ? r->mouse_wheel : 0.0f; }
 
