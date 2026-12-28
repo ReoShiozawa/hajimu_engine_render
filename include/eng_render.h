@@ -174,6 +174,8 @@ void eng_flush(ENG_Renderer* r);
 
 /** 画像ファイルをロードして ID を返す (0 = エラー) */
 ENG_TexID eng_load_texture(ENG_Renderer* r, const char* path);
+bool eng_texture_begin(ENG_Renderer* r, const char* path);
+int eng_texture_poll(ENG_Renderer* r);
 
 /** ID を指定してテクスチャを解放する */
 void      eng_free_texture(ENG_Renderer* r, ENG_TexID id);

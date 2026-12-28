@@ -214,6 +214,7 @@ bool eng_update(ENG_Renderer* r) {
 /* ── 解放 ───────────────────────────────────────────────*/
 void eng_destroy(ENG_Renderer* r) {
     if (!r) return;
+    eng_texture_join(r);
 
     /* テクスチャ解放 */
     for (int i = 0; i < ENG_MAX_TEXTURES; ++i) {

@@ -100,6 +100,8 @@ static Value fn_描画フラッシュ(int argc, Value* args) {
  * テクスチャ
  * ================================================================ */
 static Value fn_テクスチャ読込(int argc, Value* args)  { return NUM(eng_load_texture(g_r, ARG_STR(0))); }
+static Value fn_テクスチャ先読(int argc, Value* args)  { return BVAL(eng_texture_begin(g_r, ARG_STR(0))); }
+static Value fn_テクスチャ受取(int argc, Value* args)  { (void)argc; (void)args; return NUM(eng_texture_poll(g_r)); }
 static Value fn_テクスチャ削除(int argc, Value* args)  { eng_free_texture(g_r, (ENG_TexID)ARG_INT(0)); return NUL; }
 static Value fn_テクスチャ幅(int argc, Value* args)    { return NUM(eng_tex_width(g_r, (ENG_TexID)ARG_INT(0))); }
 static Value fn_テクスチャ高さ(int argc, Value* args)  { return NUM(eng_tex_height(g_r, (ENG_TexID)ARG_INT(0))); }
@@ -312,6 +314,8 @@ static HajimuPluginFunc funcs[] = {
     FN(描画フラッシュ, 0, 0),
     /* テクスチャ */
     FN(テクスチャ読込, 1, 1),
+    FN(テクスチャ先読, 1, 1),
+    FN(テクスチャ受取, 0, 0),
     FN(テクスチャ削除, 1, 1),
     FN(テクスチャ幅,   1, 1),
     FN(テクスチャ高さ, 1, 1),

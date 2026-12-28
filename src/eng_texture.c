@@ -33,8 +33,8 @@ static GLuint upload_texture(const unsigned char* pixels,
 }
 
 /* ── テクスチャロード ───────────────────────────────────*/
-ENG_TexID eng_load_texture(ENG_Renderer* r, const char* path) {
-    if (!r || !path) return 0;
+static ENG_TexID store_pixels(ENG_Renderer* r, unsigned char* pixels, int w, int h) {
+    if (!pixels) return 0;
 
     /* 空きスロットを探す */
     int slot = -1;
@@ -42,17 +42,8 @@ ENG_TexID eng_load_texture(ENG_Renderer* r, const char* path) {
         if (!r->textures[i].used) { slot = i; break; }
     }
     if (slot < 0) {
+        stbi_image_free(pixels);
         fprintf(stderr, "[eng_render] テクスチャスロット不足\n");
-        return 0;
-    }
-
-    /* stb_image でロード (Y 軸を反転: OpenGL は Y 下→上) */
-    stbi_set_flip_vertically_on_load(0); /* スプライトは反転しない */
-    int w, h, ch;
-    unsigned char* pixels = stbi_load(path, &w, &h, &ch, 4);
-    if (!pixels) {
-        fprintf(stderr, "[eng_render] テクスチャロード失敗: %s — %s\n",
-                path, stbi_failure_reason());
         return 0;
     }
 
@@ -70,6 +61,72 @@ ENG_TexID eng_load_texture(ENG_Renderer* r, const char* path) {
 }
 
 /* ── テクスチャ解放 ─────────────────────────────────────*/
+ENG_TexID eng_load_texture(ENG_Renderer* r, const char* path) {
+    if (!r || !path) return 0;
+    /* 反転は既定のまま。並行展開中にグローバル設定を書き換えない。 */
+    int w = 0, h = 0;
+    unsigned char* pixels = stbi_load(path, &w, &h, NULL, 4);
+    return store_pixels(r, pixels, w, h);
+}
+
+/* ワーカーには描画器や言語処理系の値を渡さない。 */
+typedef struct ENG_Decode {
+    SDL_Thread* thread;
+    SDL_atomic_t done;
+    char* path;
+    unsigned char* pixels;
+    int w, h;
+} ENG_Decode;
+
+static int SDLCALL decode(void* data) {
+    ENG_Decode* d = data;
+    FILE* fp = fopen(d->path, "rb");
+    if (fp) {
+        int w, h;
+        if (stbi_info_from_file(fp, &w, &h, NULL) && w > 0 && h > 0 &&
+            w <= 16384 && h <= 16384 && w * h <= 48 * 1024 * 1024)
+            d->pixels = stbi_load_from_file(fp, &d->w, &d->h, NULL, 4);
+        fclose(fp);
+    }
+    SDL_AtomicSet(&d->done, 1);
+    return 0;
+}
+
+bool eng_texture_begin(ENG_Renderer* r, const char* path) {
+    if (!r || !path || !*path || r->decode) return false;
+    ENG_Decode* d = SDL_calloc(1, sizeof(*d));
+    if (!d) return false;
+    d->path = SDL_strdup(path);
+    if (d->path) d->thread = SDL_CreateThread(decode, "texture", d);
+    if (!d->thread) {
+        SDL_free(d->path);
+        SDL_free(d);
+        return false;
+    }
+    r->decode = d;
+    return true;
+}
+
+void eng_texture_join(ENG_Renderer* r) {
+    ENG_Decode* d = r->decode;
+    if (!d) return;
+    SDL_WaitThread(d->thread, NULL);
+    stbi_image_free(d->pixels);
+    SDL_free(d->path);
+    SDL_free(d);
+    r->decode = NULL;
+}
+
+int eng_texture_poll(ENG_Renderer* r) {
+    if (!r || !r->decode) return -1;
+    ENG_Decode* d = r->decode;
+    if (!SDL_AtomicGet(&d->done)) return 0;
+    ENG_TexID id = store_pixels(r, d->pixels, d->w, d->h);
+    d->pixels = NULL;
+    eng_texture_join(r);
+    return id ? (int)id : -1;
+}
+
 void eng_free_texture(ENG_Renderer* r, ENG_TexID id) {
     if (!r || id == 0) return;
     int slot = (int)id - 1;

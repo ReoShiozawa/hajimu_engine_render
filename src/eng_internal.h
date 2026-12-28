@@ -82,6 +82,7 @@ typedef struct {
 } ENG_FontEntry;
 
 /* ── メインレンダラー構造体 ────────────────────────────*/
+void eng_texture_join(ENG_Renderer* r);
 struct ENG_Renderer {
     /* SDL */
     SDL_Window*   window;
@@ -121,6 +122,7 @@ struct ENG_Renderer {
 
     /* テクスチャプール */
     ENG_TexEntry textures[ENG_MAX_TEXTURES];
+    struct ENG_Decode* decode;
     int          tex_count;
 
     /* フォントプール */
