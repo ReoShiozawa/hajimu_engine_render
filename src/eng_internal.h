@@ -52,6 +52,7 @@ typedef struct {
 /* ── テクスチャエントリ ─────────────────────────────────*/
 typedef struct {
     GLuint gl_id;
+    bool dynamic_rgba;
     int    w, h;
     bool   used;
 } ENG_TexEntry;
@@ -121,6 +122,8 @@ struct ENG_Renderer {
 
     /* テクスチャプール */
     ENG_TexEntry textures[ENG_MAX_TEXTURES];
+    unsigned tex_generation[ENG_MAX_TEXTURES];
+    size_t dynamic_texture_bytes;
     int          tex_count;
 
     /* フォントプール */
