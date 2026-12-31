@@ -19,6 +19,7 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include <stddef.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -173,6 +174,10 @@ void eng_flush(ENG_Renderer* r);
 /* ── テクスチャ ─────────────────────────────────────────*/
 
 /** 画像ファイルをロードして ID を返す (0 = エラー) */
+/* 上から下、左から右に並べたRGBA8。bytesは必ず w*h*4（パディングなし）。 */
+ENG_TexID eng_create_rgba(ENG_Renderer* r, int w, int h, const uint8_t* rgba, size_t bytes);
+bool eng_update_rgba(ENG_Renderer* r, ENG_TexID id, int x, int y, int w, int h,
+                     const uint8_t* rgba, size_t bytes);
 ENG_TexID eng_load_texture(ENG_Renderer* r, const char* path);
 
 /** ID を指定してテクスチャを解放する */
@@ -294,6 +299,11 @@ void  eng_cam_zoom(ENG_Renderer* r, float zoom);
 void  eng_cam_rot(ENG_Renderer* r, float degrees);
 
 /** カメラをデフォルト (0,0 / zoom=1 / rot=0) にリセット */
+/* 空間の点をマウスの真下に保ったまま絶対倍率を変更。座標は左上基準の論理px。 */
+bool eng_cam_zoom_at(ENG_Renderer*, float sx, float sy, float zoom);
+/* ワールド原点を基準とする格子点へ、指定の論理px半径以内だけ吸着。 */
+bool eng_cam_snap_grid(ENG_Renderer*, float sx, float sy, float step, float tolerance,
+                       float* world_x, float* world_y);
 void  eng_cam_reset(ENG_Renderer* r);
 
 /** カメラのX座標を取得 */

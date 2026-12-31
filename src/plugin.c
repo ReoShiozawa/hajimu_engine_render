@@ -7,6 +7,9 @@
 #include "eng_render.h"
 #include <string.h>
 #include <stdio.h>
+#include <limits.h>
+#include <math.h>
+#include <float.h>
 
 static ENG_Renderer* g_r = NULL;
 
@@ -256,14 +259,14 @@ static Value fn_マウスDX(int argc, Value* args)             { (void)argc; (vo
 static Value fn_マウスDY(int argc, Value* args)             { (void)argc; (void)args; return NUM(eng_mouse_dy(g_r)); }
 static Value fn_ウィンドウタイトル設定(int argc, Value* args) { eng_set_window_title(g_r, ARG_STR(0)); return NUL; }
 static Value fn_スクリーン変換ワールド(int argc, Value* args) {
-    float wx, wy;
+    float wx=0, wy=0;
     eng_cam_screen_to_world(g_r, ARG_F(0), ARG_F(1), &wx, &wy);
     static char buf[64];
     snprintf(buf, sizeof(buf), "%g,%g", (double)wx, (double)wy);
     return STR(buf);
 }
 static Value fn_ワールド変換スクリーン(int argc, Value* args) {
-    float sx, sy;
+    float sx=0, sy=0;
     eng_cam_world_to_screen(g_r, ARG_F(0), ARG_F(1), &sx, &sy);
     static char buf[64];
     snprintf(buf, sizeof(buf), "%g,%g", (double)sx, (double)sy);
@@ -281,9 +284,15 @@ static Value fn_テキスト折返し描画(int argc, Value* args) {
 /* ================================================================
  * プラグイン登録
  * ================================================================ */
+#include "rgba_bindings_internal.h"
+
 #define FN(name, mn, mx) { #name, fn_##name, mn, mx }
 
 static HajimuPluginFunc funcs[] = {
+    FN(RGBA画像作成,3,3),
+    FN(RGBA領域更新,6,6),
+    FN(基準点ズーム,3,3),
+    FN(格子吸着点,4,4),
     /* ライフサイクル */
     FN(ウィンドウ作成, 3, 3),
     FN(ウィンドウ削除, 0, 0),
