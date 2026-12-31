@@ -99,6 +99,9 @@ typedef enum {
 
 /** ウィンドウ + OpenGL コンテキストを作成する */
 ENG_Renderer* eng_create(const char* title, int width, int height);
+ENG_Renderer* eng_create_hidden(int width,int height);
+bool eng_make_current(ENG_Renderer*);
+void eng_set_visible(ENG_Renderer*,bool visible);
 
 /** イベントを処理し、ウィンドウが開いている間 true を返す */
 bool          eng_update(ENG_Renderer* r);

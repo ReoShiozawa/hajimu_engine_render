@@ -20,7 +20,7 @@ static bool segment_intersects(Pt a,Pt b,Pt c,Pt d) {
     return (p==0&&between(a,b,c))||(q==0&&between(a,b,d))||(r==0&&between(c,d,a))||(s==0&&between(c,d,b));
 }
 bool eng_fill_polygon(ENG_Renderer* r,const float* xy,uint32_t n,float red,float green,float blue,float alpha) {
-    if(!r||n<3||n>1024||!coords_ok(xy,n)||!color_ok(red,green,blue,alpha))return false;
+    if(!eng_context_active(r)||n<3||n>1024||!coords_ok(xy,n)||!color_ok(red,green,blue,alpha))return false;
     Pt pts[1024];uint16_t ix[1024],tri[(1024-2)*3];
     for(uint32_t i=0;i<n;++i)pts[i]=(Pt){xy[2*i],xy[2*i+1]};
     for(uint32_t i=0;i<n;++i) {
@@ -79,7 +79,7 @@ static void gradient_quad(ENG_Renderer* r,const Pt p[4],float red,float green,fl
 typedef struct { Pt outer_left,inner_left,inner_right,outer_right; } Strip;
 bool eng_stroke_path(ENG_Renderer* r,const float* xy,uint32_t n,bool closed,float width_px,
                      float red,float green,float blue,float alpha) {
-    if(!r||n<2||n>4096||(closed&&n<3)||!coords_ok(xy,n)||!color_ok(red,green,blue,alpha)||
+    if(!eng_context_active(r)||n<2||n>4096||(closed&&n<3)||!coords_ok(xy,n)||!color_ok(red,green,blue,alpha)||
         !(width_px>=.25f&&width_px<=256)||!(r->cam_zoom>.001f))return false;
     Strip* strip=malloc(n*sizeof(*strip));if(!strip)return false;
     double inner=fmax(0,width_px*.5-.5)/r->cam_zoom,outer=(width_px*.5+.5)/r->cam_zoom;
@@ -128,7 +128,7 @@ static bool subdivide(Pt a,Pt b,Pt c,Pt d,double threshold,int depth,float* xy,u
 }
 bool eng_stroke_bezier(ENG_Renderer* r,const float c[8],float width_px,float error_px,
                        float red,float green,float blue,float alpha) {
-    if(!r||!coords_ok(c,4)||!(error_px>=.05f&&error_px<=4)||!(r->cam_zoom>.001f))return false;
+    if(!eng_context_active(r)||!coords_ok(c,4)||!(error_px>=.05f&&error_px<=4)||!(r->cam_zoom>.001f))return false;
     Pt p[4];for(int k=0;k<4;++k)p[k]=(Pt){c[k*2],c[k*2+1]};
     float* xy=malloc(4096*2*sizeof(float));if(!xy)return false;
     xy[0]=c[0];xy[1]=c[1];uint32_t n=1;

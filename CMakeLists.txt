@@ -95,7 +95,7 @@ target_compile_options(engine_render PRIVATE
 option(ENGINE_GL_TESTS "Build SDL/OpenGL regression tests (display required)" OFF)
 if(ENGINE_GL_TESTS AND UNIX)
     enable_testing()
-    foreach(test_name texture_queue canvas sketch_target)
+    foreach(test_name texture_queue canvas sketch_target context)
         add_executable(${test_name} tests/test_${test_name}.c)
         target_include_directories(${test_name} PRIVATE include src ${SDL2_INCLUDE_DIRS})
         target_link_libraries(${test_name} PRIVATE engine_render ${SDL2_LIBRARIES})

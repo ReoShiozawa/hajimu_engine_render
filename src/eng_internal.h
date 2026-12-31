@@ -11,6 +11,7 @@
     #define GL_SILENCE_DEPRECATION
   #endif
   #include <OpenGL/gl3.h>
+  #include <OpenGL/OpenGL.h>
 #elif defined(__linux__)
   #define GL_GLEXT_PROTOTYPES
   #include <GL/gl.h>
@@ -98,6 +99,9 @@ struct ENG_Renderer {
     /* SDL */
     SDL_Window*   window;
     SDL_GLContext gl_ctx;
+#ifdef __APPLE__
+    CGLContextObj native_context;
+#endif
     int           win_w, win_h;       /* SDLの論理座標サイズ */
     int           drawable_w, drawable_h; /* OpenGLの物理解像度 */
 
@@ -147,6 +151,7 @@ struct ENG_Renderer {
 };
 
 /* ── 内部関数 ───────────────────────────────────────────*/
+bool eng_context_active(ENG_Renderer*);
 bool eng_shader_init(ENG_Batch* b);
 void eng_batch_init(ENG_Batch* b, GLuint prog);
 void eng_batch_flush(ENG_Renderer* r);
