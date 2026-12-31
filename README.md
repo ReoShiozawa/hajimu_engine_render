@@ -1,6 +1,6 @@
 # hajimu_engine_render
 
-**v1.4.2** | 描画待ちのスプライトと文字を、対応するGPU資源の解放前に描画。
+**v1.5.0** | 部分テクスチャ更新・オフスクリーン描画と共有RGBAバッファ。
 
 ```sh
 hajimu pkg add engine_render
