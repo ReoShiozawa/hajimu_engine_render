@@ -9,6 +9,7 @@
 void eng_clear(ENG_Renderer* r, float red, float green, float blue, float alpha) {
     if (!r) return;
     eng_batch_flush(r);  /* 残りバッチをフラッシュ */
+    if(r->target.id) {red*=alpha;green*=alpha;blue*=alpha;}
     glClearColor(red, green, blue, alpha);
     glClear(GL_COLOR_BUFFER_BIT);
 }
@@ -17,7 +18,7 @@ void eng_clear(ENG_Renderer* r, float red, float green, float blue, float alpha)
 void eng_flush(ENG_Renderer* r) {
     if (!r) return;
     eng_batch_flush(r);
-    SDL_GL_SwapWindow(r->window);
+    if(!r->target.id)SDL_GL_SwapWindow(r->window);
 }
 
 /* ── スプライト描画 ─────────────────────────────────────*/
@@ -26,9 +27,10 @@ void eng_draw_sprite(ENG_Renderer* r, ENG_TexID id,
     if (!r || !id) return;
     GLuint gl_id = eng_tex_gl_id(r, id);
     if (!gl_id) return;
+    bool target=eng_tex_is_target(r,id);
     eng_batch_push_quad(r,
         x, y, w, h,
-        0.0f, 0.0f, 1.0f, 1.0f,
+        0.0f, target?1.0f:0.0f, 1.0f, target?0.0f:1.0f,
         0.0f, 0.0f, 0.0f,
         1.0f, 1.0f, 1.0f, 1.0f,
         gl_id, true
@@ -42,9 +44,10 @@ void eng_draw_sprite_ex(ENG_Renderer* r, ENG_TexID id,
     if (!r || !id) return;
     GLuint gl_id = eng_tex_gl_id(r, id);
     if (!gl_id) return;
+    bool target=eng_tex_is_target(r,id);
     eng_batch_push_quad(r,
         x, y, w, h,
-        0.0f, 0.0f, 1.0f, 1.0f,
+        0.0f, target?1.0f:0.0f, 1.0f, target?0.0f:1.0f,
         rot, ox, oy,
         cr, cg, cb, ca,
         gl_id, true
@@ -57,6 +60,7 @@ void eng_draw_sprite_uv(ENG_Renderer* r, ENG_TexID id,
     if (!r || !id) return;
     GLuint gl_id = eng_tex_gl_id(r, id);
     if (!gl_id) return;
+    if(eng_tex_is_target(r,id)) {v0=1-v0;v1=1-v1;}
     eng_batch_push_quad(r,
         x, y, w, h,
         u0, v0, u1, v1,
@@ -74,6 +78,7 @@ void eng_draw_sprite_uv_ex(ENG_Renderer* r, ENG_TexID id,
     if (!r || !id) return;
     GLuint gl_id = eng_tex_gl_id(r, id);
     if (!gl_id) return;
+    if(eng_tex_is_target(r,id)) {v0=1-v0;v1=1-v1;}
     eng_batch_push_quad(r,
         x, y, w, h,
         u0, v0, u1, v1,
@@ -195,6 +200,7 @@ void eng_draw_sprite_flip(ENG_Renderer* r, ENG_TexID id,
     float u1 = flip_x ? 0.0f : 1.0f;
     float v0 = flip_y ? 1.0f : 0.0f;
     float v1 = flip_y ? 0.0f : 1.0f;
+    if(eng_tex_is_target(r,id)) {v0=1-v0;v1=1-v1;}
     eng_batch_push_quad(r,
         x, y, w, h,
         u0, v0, u1, v1,
@@ -205,25 +211,48 @@ void eng_draw_sprite_flip(ENG_Renderer* r, ENG_TexID id,
 }
 
 /* ── クリッピング ───────────────────────────────────────*/
-void eng_clip_begin(ENG_Renderer* r, float x, float y, float w, float h) {
-    if (!r) return;
-    eng_batch_flush(r);  /* 既存描画を先にフラッシュ */
-    float sx = r->win_w > 0 ? (float)r->drawable_w / (float)r->win_w : 1.0f;
-    float sy = r->win_h > 0 ? (float)r->drawable_h / (float)r->win_h : 1.0f;
-    r->clip_active = true;
-    r->clip_x = (int)(x * sx);
-    r->clip_y = r->drawable_h - (int)((y + h) * sy);  /* OpenGL は下基準 */
-    r->clip_w = (int)(w * sx);
-    r->clip_h = (int)(h * sy);
-    glEnable(GL_SCISSOR_TEST);
-    glScissor(r->clip_x, r->clip_y, r->clip_w, r->clip_h);
+static ClipRect clip_current(const ENG_Renderer* r) {
+    return (ClipRect){r->clip_active,r->clip_x,r->clip_y,r->clip_w,r->clip_h};
 }
-
-void eng_clip_end(ENG_Renderer* r) {
-    if (!r) return;
+static void clip_apply(ENG_Renderer* r,ClipRect c) {
     eng_batch_flush(r);
-    r->clip_active = false;
-    glDisable(GL_SCISSOR_TEST);
+    r->clip_active=c.active;r->clip_x=c.x;r->clip_y=c.y;r->clip_w=c.w;r->clip_h=c.h;
+    if(c.active){glEnable(GL_SCISSOR_TEST);glScissor(c.x,c.y,c.w,c.h);}
+    else glDisable(GL_SCISSOR_TEST);
+}
+static bool clip_convert(ENG_Renderer* r,float x,float y,float w,float h,ClipRect* c) {
+    if(!r||!isfinite(x)||!isfinite(y)||!isfinite(w)||!isfinite(h)||w<0||h<0)return false;
+    int dw=r->target.id?r->target.w:r->drawable_w,dh=r->target.id?r->target.h:r->drawable_h;
+    int lw=r->target.id?r->target.w:r->win_w,lh=r->target.id?r->target.h:r->win_h;
+    if(dw<=0||dh<=0||lw<=0||lh<=0)return false;
+    double sx=(double)dw/lw,sy=(double)dh/lh;
+    int a=(int)floor(fmax(0,fmin(dw,x*sx))),b=(int)ceil(fmax(0,fmin(dw,((double)x+w)*sx)));
+    int top=(int)floor(fmax(0,fmin(dh,y*sy))),bottom=(int)ceil(fmax(0,fmin(dh,((double)y+h)*sy)));
+    if(w==0)b=a;if(h==0)bottom=top;
+    *c=(ClipRect){true,a,dh-bottom,b-a,bottom-top};return true;
+}
+void eng_clip_begin(ENG_Renderer* r,float x,float y,float w,float h) {
+    ClipRect c;if(!clip_convert(r,x,y,w,h,&c))return;
+    r->clip_depth=0;clip_apply(r,c);
+}
+void eng_clip_end(ENG_Renderer* r) {
+    if(!r)return;r->clip_depth=0;clip_apply(r,(ClipRect){0});
+}
+bool eng_clip_push(ENG_Renderer* r,float x,float y,float w,float h) {
+    ClipRect c;
+    if(!clip_convert(r,x,y,w,h,&c)||r->clip_depth>=32)return false;
+    ClipRect previous=clip_current(r);
+    if(previous.active) {
+        int x0=c.x>previous.x?c.x:previous.x,y0=c.y>previous.y?c.y:previous.y;
+        int x1=c.x+c.w<previous.x+previous.w?c.x+c.w:previous.x+previous.w;
+        int y1=c.y+c.h<previous.y+previous.h?c.y+c.h:previous.y+previous.h;
+        c=(ClipRect){true,x0,y0,x1>x0?x1-x0:0,y1>y0?y1-y0:0};
+    }
+    r->clip_stack[r->clip_depth++]=previous;clip_apply(r,c);return true;
+}
+bool eng_clip_pop(ENG_Renderer* r) {
+    if(!r||!r->clip_depth)return false;
+    clip_apply(r,r->clip_stack[--r->clip_depth]);return true;
 }
 
 /* ── 三角形 ─────────────────────────────────────────────*/

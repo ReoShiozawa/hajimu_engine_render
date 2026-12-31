@@ -76,7 +76,7 @@ SDL2_INC    = $(abspath vendor/sdl2/include)
 VENDOR_WIN  = $(abspath vendor/windows)
 LINUX_CC   ?= x86_64-linux-musl-gcc
 WIN_CC     ?= x86_64-w64-mingw32-gcc
-ENG_SRCS    = src/eng_window.c src/eng_shader.c src/eng_texture.c src/eng_batch.c src/eng_camera.c src/eng_font.c src/plugin.c
+ENG_SRCS    = src/eng_window.c src/eng_shader.c src/eng_texture.c src/eng_batch.c src/eng_camera.c src/eng_path.c src/eng_font.c src/plugin.c
 
 .PHONY: build-all build-macos build-linux build-windows
 

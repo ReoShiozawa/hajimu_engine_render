@@ -39,6 +39,7 @@ set(ENG_RENDER_SOURCES
     src/eng_texture.c
     src/eng_batch.c
     src/eng_camera.c
+    src/eng_path.c
     src/eng_font.c
     src/plugin.c
 )
@@ -77,6 +78,7 @@ elseif(UNIX)
         ${SDL2_LIBRARIES}
         GL
         m
+        ${CMAKE_DL_LIBS}
     )
 elseif(WIN32)
     target_link_libraries(engine_render PRIVATE
@@ -93,7 +95,7 @@ target_compile_options(engine_render PRIVATE
 option(ENGINE_GL_TESTS "Build SDL/OpenGL regression tests (display required)" OFF)
 if(ENGINE_GL_TESTS AND UNIX)
     enable_testing()
-    foreach(test_name texture_queue canvas)
+    foreach(test_name texture_queue canvas sketch_target)
         add_executable(${test_name} tests/test_${test_name}.c)
         target_include_directories(${test_name} PRIVATE include src ${SDL2_INCLUDE_DIRS})
         target_link_libraries(${test_name} PRIVATE engine_render ${SDL2_LIBRARIES})

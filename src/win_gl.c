@@ -12,6 +12,13 @@
 #include "win_gl.h"
 
 /* ── 関数ポインタ実体 ────────────────────────────────*/
+PFNGLGENFRAMEBUFFERSPROC pfn_glGenFramebuffers;
+PFNGLDELETEFRAMEBUFFERSPROC pfn_glDeleteFramebuffers;
+PFNGLBINDFRAMEBUFFERPROC pfn_glBindFramebuffer;
+PFNGLFRAMEBUFFERTEXTURE2DPROC pfn_glFramebufferTexture2D;
+PFNGLCHECKFRAMEBUFFERSTATUSPROC pfn_glCheckFramebufferStatus;
+PFNGLBLENDFUNCSEPARATEPROC pfn_glBlendFuncSeparate;
+PFNGLBLENDEQUATIONSEPARATEPROC pfn_glBlendEquationSeparate;
 PFNGLACTIVETEXTUREPROC            pfn_glActiveTexture;
 PFNGLATTACHSHADERPROC             pfn_glAttachShader;
 PFNGLBINDBUFFERPROC               pfn_glBindBuffer;
@@ -49,6 +56,14 @@ PFNGLUNIFORM1IPROC                pfn_glUniform1i;
     }
 
 int win_gl_load(void) {
+    LOAD(pfn_glGenFramebuffers, "glGenFramebuffers")
+    LOAD(pfn_glDeleteFramebuffers, "glDeleteFramebuffers")
+    LOAD(pfn_glBindFramebuffer, "glBindFramebuffer")
+    LOAD(pfn_glFramebufferTexture2D, "glFramebufferTexture2D")
+    LOAD(pfn_glCheckFramebufferStatus, "glCheckFramebufferStatus")
+    LOAD(pfn_glBlendFuncSeparate, "glBlendFuncSeparate")
+    LOAD(pfn_glBlendEquationSeparate, "glBlendEquationSeparate")
+
     LOAD(pfn_glActiveTexture,           "glActiveTexture")
     LOAD(pfn_glAttachShader,            "glAttachShader")
     LOAD(pfn_glBindBuffer,              "glBindBuffer")

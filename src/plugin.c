@@ -3,6 +3,12 @@
  *
  * Copyright (c) 2026 Reo Shiozawa — MIT License
  */
+/* ロード済みライブラリ参照だけに使うRTLD_NOLOADを宣言させる。 */
+#if defined(__APPLE__)
+#define _DARWIN_C_SOURCE 1
+#elif defined(__linux__)
+#define _GNU_SOURCE 1
+#endif
 #include "hajimu_plugin.h"
 #include "eng_render.h"
 #include <string.h>
@@ -285,10 +291,15 @@ static Value fn_テキスト折返し描画(int argc, Value* args) {
  * プラグイン登録
  * ================================================================ */
 #include "rgba_bindings_internal.h"
+#include "target_bindings_internal.h"
 
 #define FN(name, mn, mx) { #name, fn_##name, mn, mx }
 
 static HajimuPluginFunc funcs[] = {
+    FN(RGBAバッファ画像作成,2,2), FN(RGBAバッファ領域更新,5,5),
+    FN(描画先作成,2,2), FN(描画先開始,5,5), FN(描画先終了,0,0), FN(描画先画素,5,5),
+    FN(クリップ積む,4,4), FN(クリップ戻す,0,0),
+    FN(多角形塗り,5,5), FN(連続線描画,7,7), FN(ベジェ線描画,7,7),
     FN(RGBA画像作成,3,3),
     FN(RGBA領域更新,6,6),
     FN(基準点ズーム,3,3),

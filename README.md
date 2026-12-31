@@ -177,6 +177,10 @@ make install  # → ~/.hajimu/plugins/engine_render/
 MIT License — Copyright (c) 2026 Reo Shiozawa  
 stb_image / stb_truetype: Public Domain — Copyright (c) Sean Barrett
 
+## [オフスクリーン図面・曲線・system共有バッファ](docs/sketch-target.md)
+
+別の描画先で図形や画像を描き、透明度を保ったまま再利用できます。入れ子clip、凹多角形、Bezier線と連続線、systemのread leaseからの画像更新にも対応します。
+
 ## ファイルを使わずにプレビューを更新する
 
 測定値の色分けやスケッチのマスクは、画像ファイルを作らずGPUに渡せます。[動く作例](examples/rgba_sketch.jp) では、1枚のタイルを描いてから左上だけを塗り替え、変更前後を隣り合わせに表示します。
