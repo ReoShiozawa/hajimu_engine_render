@@ -162,6 +162,9 @@ void eng_clip_begin(ENG_Renderer* r, float x, float y, float w, float h);
 
 /** クリッピング解除 */
 void eng_clip_end(ENG_Renderer* r);
+/* 論理pxの入れ子クリップ。pushは親との交差、popで親へ戻す。最大32階層。 */
+bool eng_clip_push(ENG_Renderer*,float x,float y,float w,float h);
+bool eng_clip_pop(ENG_Renderer*);
 
 /* ── 描画 (基本) ────────────────────────────────────────*/
 
@@ -178,6 +181,11 @@ void eng_flush(ENG_Renderer* r);
 ENG_TexID eng_create_rgba(ENG_Renderer* r, int w, int h, const uint8_t* rgba, size_t bytes);
 bool eng_update_rgba(ENG_Renderer* r, ENG_TexID id, int x, int y, int w, int h,
                      const uint8_t* rgba, size_t bytes);
+/* 独立の2D描画先。通常のsprite/図形/文字描画を使った後、endで戻る。 */
+ENG_TexID eng_target_create(ENG_Renderer*,int width,int height);
+bool eng_target_begin(ENG_Renderer*,ENG_TexID,float r,float g,float b,float a);
+bool eng_target_end(ENG_Renderer*);
+bool eng_target_read(ENG_Renderer*,ENG_TexID,int x,int y,int w,int h,uint8_t*,size_t bytes);
 ENG_TexID eng_load_texture(ENG_Renderer* r, const char* path);
 
 /** ID を指定してテクスチャを解放する */
@@ -259,6 +267,12 @@ void eng_draw_line(ENG_Renderer* r,
                    float x1, float y1, float x2, float y2,
                    float cr, float cg, float cb, float ca);
 
+/* スケッチパス。有限の単純閉多角形（穴なし）、直線/3次Bezier。 */
+bool eng_fill_polygon(ENG_Renderer*,const float* xy,uint32_t n,float red,float green,float blue,float alpha);
+bool eng_stroke_path(ENG_Renderer*,const float* xy,uint32_t n,bool closed,float width_px,
+                     float red,float green,float blue,float alpha);
+bool eng_stroke_bezier(ENG_Renderer*,const float controls[8],float width_px,float error_px,
+                       float red,float green,float blue,float alpha);
 /* ── フォント / テキスト ────────────────────────────────*/
 
 /** フォントファイル (.ttf/.otf) をロードして ID を返す */

@@ -1,0 +1,105 @@
+#include "system_buffer_loader.h"
+static bool target_handle(const Value* value,uint64_t* id) {
+    if(value->type!=VALUE_NUMBER||!(value->number>=1&&value->number<=9007199254740991.0)||
+        floor(value->number)!=value->number)return false;
+    *id=(uint64_t)value->number;return true;
+}
+static bool target_path(const Value* v) {
+    return v->type==VALUE_STRING&&v->string.data&&v->string.byte_length>0&&v->string.byte_length<=4095&&
+        strlen(v->string.data)==(size_t)v->string.byte_length;
+}
+static Value fn_RGBAバッファ画像作成(int argc,Value* a) {
+    uint64_t id;SystemLeaseSource source;HajimuSystemBufferView v;
+    if(argc!=2||!g_r||!target_path(a)||!target_handle(a+1,&id)||!system_lease_source(a->string.data,&source))return NUM(0);
+    ENG_TexID tex=0;
+    if(system_get_view(&source,id,&v)) {
+        if(system_dense_view(&v,HSB_U8,3,1)&&v.shape[0]<=4096&&v.shape[1]<=4096&&v.shape[2]==4)
+            tex=eng_create_rgba(g_r,(int)v.shape[1],(int)v.shape[0],v.data,(size_t)v.elements);
+        if(!system_put_view(&source,&v)&&tex){eng_free_texture(g_r,tex);tex=0;}
+    }
+    system_module_close(source.module);return NUM(tex);
+}
+static Value fn_RGBAバッファ領域更新(int argc,Value* a) {
+    uint64_t handle;int id,x,y;SystemLeaseSource source;HajimuSystemBufferView v;
+    if(argc!=5||!g_r||!target_path(a)||!rgba_arg_int(a+1,INT_MAX,&id)||!rgba_arg_int(a+2,4096,&x)||
+        !rgba_arg_int(a+3,4096,&y)||!target_handle(a+4,&handle)||!system_lease_source(a->string.data,&source))return BVAL(false);
+    bool ok=false;
+    if(system_get_view(&source,handle,&v)){
+        if(system_dense_view(&v,HSB_U8,3,1)&&v.shape[0]<=4096&&v.shape[1]<=4096&&v.shape[2]==4)
+            ok=eng_update_rgba(g_r,(ENG_TexID)id,x,y,(int)v.shape[1],(int)v.shape[0],v.data,(size_t)v.elements);
+        ok=system_put_view(&source,&v)&&ok;
+    }
+    system_module_close(source.module);return BVAL(ok);
+}
+static Value fn_描画先作成(int argc,Value* a) {
+    int w,h;return NUM(argc==2&&rgba_arg_int(a,4096,&w)&&rgba_arg_int(a+1,4096,&h)?eng_target_create(g_r,w,h):0);
+}
+static Value fn_描画先開始(int argc,Value* a) {
+    int id;float c[4];if(argc!=5||!rgba_arg_int(a,INT_MAX,&id))return BVAL(false);
+    for(int k=0;k<4;++k)if(!camera_arg_float(a+1+k,c+k))return BVAL(false);
+    return BVAL(eng_target_begin(g_r,(ENG_TexID)id,c[0],c[1],c[2],c[3]));
+}
+static Value fn_描画先終了(int argc,Value* a){(void)argc;(void)a;return BVAL(eng_target_end(g_r));}
+static Value fn_描画先画素(int argc,Value* a) {
+    int id,x,y,w,h;
+    if(argc!=5||!rgba_arg_int(a,INT_MAX,&id)||!rgba_arg_int(a+1,4096,&x)||!rgba_arg_int(a+2,4096,&y)||
+        !rgba_arg_int(a+3,4096,&w)||!rgba_arg_int(a+4,4096,&h)||!w||!h)return NUL;
+    size_t n=(size_t)w*h*4;
+    /* 大規模targetは矩形単位で読む。変換中のi32出力を最大64MiBに制限。 */
+    if(n>16u*1024u*1024u)return NUL;
+    uint8_t* bytes=malloc(n);if(!bytes)return NUL;
+    if(!eng_target_read(g_r,(ENG_TexID)id,x,y,w,h,bytes,n)){free(bytes);return NUL;}
+    int32_t* data=malloc(n*sizeof(*data));if(!data){free(bytes);return NUL;}
+    for(size_t i=0;i<n;++i)data[i]=bytes[i];
+    free(bytes);Value val={0};val.type=VALUE_NUMERIC_ARRAY;val.numeric_array.dtype=NUMERIC_DTYPE_I32;
+    val.numeric_array.length=val.numeric_array.capacity=(int)n;val.numeric_array.data=data;return val;
+}
+static Value fn_クリップ積む(int argc,Value* a) {
+    float x[4];if(argc!=4)return BVAL(false);
+    for(int k=0;k<4;++k)if(!camera_arg_float(a+k,x+k))return BVAL(false);
+    return BVAL(eng_clip_push(g_r,x[0],x[1],x[2],x[3]));
+}
+static Value fn_クリップ戻す(int argc,Value* a){(void)argc;(void)a;return BVAL(eng_clip_pop(g_r));}
+static float* path_coordinates(const Value* v,int* count,int max) {
+    int len=v->type==VALUE_ARRAY?v->array.length:v->type==VALUE_NUMERIC_ARRAY?v->numeric_array.length:0;
+    if(len<4||len>max*2||len%2)return NULL;
+    float* points=malloc((size_t)len*sizeof(*points));if(!points)return NULL;
+    for(int i=0;i<len;++i) {
+        double x;
+        if(v->type==VALUE_ARRAY) {
+            if(!v->array.elements||v->array.elements[i].type!=VALUE_NUMBER)goto fail;
+            x=v->array.elements[i].number;
+        } else {
+            if(!v->numeric_array.data)goto fail;
+            switch(v->numeric_array.dtype) {
+                case NUMERIC_DTYPE_F32:x=((float*)v->numeric_array.data)[i];break;
+                case NUMERIC_DTYPE_F64:x=((double*)v->numeric_array.data)[i];break;
+                case NUMERIC_DTYPE_I32:x=((int32_t*)v->numeric_array.data)[i];break;
+                case NUMERIC_DTYPE_I64:x=(double)((int64_t*)v->numeric_array.data)[i];break;
+                default:goto fail;
+            }
+        }
+        if(!(x>=-1e9&&x<=1e9))goto fail;points[i]=(float)x;
+    }
+    *count=len/2;return points;
+fail:free(points);return NULL;
+}
+static bool read_color(const Value* a,float rgba[4]) {
+    for(int i=0;i<4;++i)if(!camera_arg_float(a+i,rgba+i))return false;return true;
+}
+static Value fn_多角形塗り(int argc,Value* a) {
+    float rgba[4];int n;if(argc!=5||!read_color(a+1,rgba))return BVAL(false);
+    float* p=path_coordinates(a,&n,1024);if(!p)return BVAL(false);
+    bool ok=eng_fill_polygon(g_r,p,(uint32_t)n,rgba[0],rgba[1],rgba[2],rgba[3]);free(p);return BVAL(ok);
+}
+static Value fn_連続線描画(int argc,Value* a) {
+    float width,rgba[4];int n;if(argc!=7||a[1].type!=VALUE_BOOL||!camera_arg_float(a+2,&width)||!read_color(a+3,rgba))return BVAL(false);
+    float* p=path_coordinates(a,&n,4096);if(!p)return BVAL(false);
+    bool ok=eng_stroke_path(g_r,p,(uint32_t)n,a[1].boolean,width,rgba[0],rgba[1],rgba[2],rgba[3]);free(p);return BVAL(ok);
+}
+static Value fn_ベジェ線描画(int argc,Value* a) {
+    float width,error,rgba[4];int n;if(argc!=7||!camera_arg_float(a+1,&width)||!camera_arg_float(a+2,&error)||
+        !read_color(a+3,rgba))return BVAL(false);
+    float* p=path_coordinates(a,&n,4);if(!p)return BVAL(false);
+    bool ok=n==4&&eng_stroke_bezier(g_r,p,width,error,rgba[0],rgba[1],rgba[2],rgba[3]);free(p);return BVAL(ok);
+}

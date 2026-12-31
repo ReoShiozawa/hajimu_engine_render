@@ -38,7 +38,7 @@ typedef struct {
 } ENG_Vertex;  /* 32 bytes */
 
 typedef struct {
-    GLuint  vao, vbo, ibo;
+    GLuint  vao, vbo, ibo, blank_tex;
     ENG_Vertex verts[ENG_MAX_BATCH * 4];
     int     quad_count;
     GLuint  current_tex;  /* 現在バインド中のテクスチャ */
@@ -46,13 +46,13 @@ typedef struct {
     GLuint  prog;         /* シェーダープログラム */
     GLint   loc_proj;
     GLint   loc_use_tex;
-    GLint   loc_tex;
+    GLint   loc_tex,loc_premul;
 } ENG_Batch;
 
 /* ── テクスチャエントリ ─────────────────────────────────*/
 typedef struct {
-    GLuint gl_id;
-    bool dynamic_rgba;
+    GLuint gl_id, target_fbo;
+    bool dynamic_rgba, target_ready;
     int    w, h;
     bool   used;
 } ENG_TexEntry;
@@ -83,6 +83,17 @@ typedef struct {
 } ENG_FontEntry;
 
 /* ── メインレンダラー構造体 ────────────────────────────*/
+typedef struct { bool active; int x,y,w,h; } ClipRect;
+typedef struct {
+    ENG_TexID id;
+    int w,h;
+    GLint draw,read,viewport[4],prog,vao,array,active,tex0,scissor[4],src_rgb,dst_rgb,src_alpha,dst_alpha,eq_rgb,eq_alpha;
+    GLfloat clear[4];
+    GLboolean old_scissor,old_blend,depth,stencil,cull,srgb,color_mask[4];
+    float camera[4];
+    ClipRect clips[32],previous_clip;
+    unsigned clip_depth;
+} TargetScope;
 struct ENG_Renderer {
     /* SDL */
     SDL_Window*   window;
@@ -113,6 +124,10 @@ struct ENG_Renderer {
     /* クリッピング矩形 */
     bool     clip_active;
     int      clip_x, clip_y, clip_w, clip_h;
+    ClipRect clip_stack[32];
+    unsigned clip_depth;
+    TargetScope target;
+    int target_count;
 
     /* カメラ */
     float cam_x, cam_y, cam_zoom, cam_rot_deg;
@@ -143,3 +158,5 @@ void eng_batch_push_quad(ENG_Renderer* r,
     GLuint tex, bool use_tex);
 void eng_update_proj(ENG_Renderer* r);
 GLuint eng_tex_gl_id(ENG_Renderer* r, ENG_TexID id);
+bool eng_tex_is_target(ENG_Renderer*,ENG_TexID);
+bool eng_gl_is_target(ENG_Renderer*,GLuint);

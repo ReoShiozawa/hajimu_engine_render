@@ -13,8 +13,8 @@ void eng_update_proj(ENG_Renderer* r) {
      * 基底: (0,0) 左上、(win_w, win_h) 右下
      * カメラ: 平行移動 + ズーム + 回転
      */
-    float W  = (float)r->win_w;
-    float H  = (float)r->win_h;
+    float W  = (float)(r->target.id?r->target.w:r->win_w);
+    float H  = (float)(r->target.id?r->target.h:r->win_h);
     float cx = r->cam_x;
     float cy = r->cam_y;
     float z  = r->cam_zoom;
@@ -155,6 +155,7 @@ ENG_Renderer* eng_create(const char* title, int width, int height) {
 /* ── イベント処理 ───────────────────────────────────────*/
 bool eng_update(ENG_Renderer* r) {
     if (!r || r->quit_requested) return false;
+    if (r->target.id) return true;  /* 画面のresizeイベントはend後に処理 */
 
     /* delta time */
     uint64_t now   = SDL_GetPerformanceCounter();
@@ -215,9 +216,11 @@ bool eng_update(ENG_Renderer* r) {
 void eng_destroy(ENG_Renderer* r) {
     if (!r) return;
 
+    if(r->target.id) eng_target_end(r);
     /* テクスチャ解放 */
     for (int i = 0; i < ENG_MAX_TEXTURES; ++i) {
         if (r->textures[i].used) {
+            glDeleteFramebuffers(1, &r->textures[i].target_fbo);
             glDeleteTextures(1, &r->textures[i].gl_id);
         }
     }
@@ -233,6 +236,7 @@ void eng_destroy(ENG_Renderer* r) {
     }
 
     /* バッチ解放 */
+    if (r->batch.blank_tex) glDeleteTextures(1,&r->batch.blank_tex);
     if (r->batch.vao) glDeleteVertexArrays(1, &r->batch.vao);
     if (r->batch.vbo) glDeleteBuffers(1, &r->batch.vbo);
     if (r->batch.ibo) glDeleteBuffers(1, &r->batch.ibo);
@@ -295,7 +299,7 @@ int   eng_randi(int mn, int mx) {
 }
 /* ── フルスクリーン / カーソル ──────────────────────────────────────*/
 void eng_set_fullscreen(ENG_Renderer* r, bool fullscreen) {
-    if (!r) return;
+    if (!r || r->target.id) return;
     Uint32 flags = fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0;
     SDL_SetWindowFullscreen(r->window, flags);
     SDL_GetWindowSize(r->window, &r->win_w, &r->win_h);

@@ -10,6 +10,20 @@
 #ifdef _WIN32
 
 /* ── 関数ポインタ extern 宣言 ──────────────────────────*/
+extern PFNGLGENFRAMEBUFFERSPROC pfn_glGenFramebuffers;
+extern PFNGLDELETEFRAMEBUFFERSPROC pfn_glDeleteFramebuffers;
+extern PFNGLBINDFRAMEBUFFERPROC pfn_glBindFramebuffer;
+extern PFNGLFRAMEBUFFERTEXTURE2DPROC pfn_glFramebufferTexture2D;
+extern PFNGLCHECKFRAMEBUFFERSTATUSPROC pfn_glCheckFramebufferStatus;
+extern PFNGLBLENDFUNCSEPARATEPROC pfn_glBlendFuncSeparate;
+extern PFNGLBLENDEQUATIONSEPARATEPROC pfn_glBlendEquationSeparate;
+#define glGenFramebuffers pfn_glGenFramebuffers
+#define glDeleteFramebuffers pfn_glDeleteFramebuffers
+#define glBindFramebuffer pfn_glBindFramebuffer
+#define glFramebufferTexture2D pfn_glFramebufferTexture2D
+#define glCheckFramebufferStatus pfn_glCheckFramebufferStatus
+#define glBlendFuncSeparate pfn_glBlendFuncSeparate
+#define glBlendEquationSeparate pfn_glBlendEquationSeparate
 extern PFNGLACTIVETEXTUREPROC            pfn_glActiveTexture;
 extern PFNGLATTACHSHADERPROC             pfn_glAttachShader;
 extern PFNGLBINDBUFFERPROC               pfn_glBindBuffer;

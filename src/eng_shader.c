@@ -27,10 +27,13 @@ static const char* FRAG_SRC =
     "in vec4  v_color;\n"
     "uniform sampler2D u_tex;\n"
     "uniform int u_use_tex;\n"
+    "uniform int u_premul;\n"
     "out vec4 frag;\n"
     "void main() {\n"
     "    if (u_use_tex != 0) {\n"
-    "        frag = texture(u_tex, v_uv) * v_color;\n"
+    "        vec4 texel=texture(u_tex,v_uv);\n"
+    "        if(u_premul!=0) texel.rgb=texel.a>0?texel.rgb/texel.a:vec3(0);\n"
+    "        frag = texel * v_color;\n"
     "    } else {\n"
     "        frag = v_color;\n"
     "    }\n"
@@ -98,6 +101,7 @@ bool eng_shader_init(ENG_Batch* b) {
     b->loc_proj    = glGetUniformLocation(b->prog, "u_proj");
     b->loc_use_tex = glGetUniformLocation(b->prog, "u_use_tex");
     b->loc_tex     = glGetUniformLocation(b->prog, "u_tex");
+    b->loc_premul  = glGetUniformLocation(b->prog, "u_premul");
 
     return true;
 }
@@ -108,6 +112,12 @@ void eng_batch_init(ENG_Batch* b, GLuint prog) {
     b->quad_count  = 0;
     b->current_tex = 0;
     b->use_tex     = false;
+    /* 未使用samplerにも完全な1x1テクスチャを割当てる。 */
+    const unsigned char white[]={255,255,255,255};
+    glGenTextures(1,&b->blank_tex);glBindTexture(GL_TEXTURE_2D,b->blank_tex);
+    glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,1,1,0,GL_RGBA,GL_UNSIGNED_BYTE,white);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
 
     /* VAO */
     glGenVertexArrays(1, &b->vao);
@@ -157,11 +167,10 @@ void eng_batch_flush(ENG_Renderer* r) {
 
     glUseProgram(b->prog);
     glUniform1i(b->loc_use_tex, b->use_tex ? 1 : 0);
-    if (b->use_tex) {
-        glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, b->current_tex);
-        glUniform1i(b->loc_tex, 0);
-    }
+    glUniform1i(b->loc_premul,b->use_tex && eng_gl_is_target(r,b->current_tex));
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D,b->use_tex?b->current_tex:b->blank_tex);
+    glUniform1i(b->loc_tex,0);
 
     glBindVertexArray(b->vao);
     glBindBuffer(GL_ARRAY_BUFFER, b->vbo);
