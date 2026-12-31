@@ -5,28 +5,28 @@
 #include <float.h>
 
 void eng_cam_pos(ENG_Renderer* r, float x, float y) {
-    if (!r || !isfinite(x) || !isfinite(y)) return;
+    if (!eng_context_active(r) || !isfinite(x) || !isfinite(y)) return;
     r->cam_x = x; r->cam_y = y;
     eng_batch_flush(r);  /* 射影変更前にフラッシュ */
     eng_update_proj(r);
 }
 
 void eng_cam_zoom(ENG_Renderer* r, float zoom) {
-    if (!r || !isfinite(zoom) || zoom <= 0.001f) return;
+    if (!eng_context_active(r) || !isfinite(zoom) || zoom <= 0.001f) return;
     r->cam_zoom = zoom;
     eng_batch_flush(r);
     eng_update_proj(r);
 }
 
 void eng_cam_rot(ENG_Renderer* r, float degrees) {
-    if (!r || !isfinite(degrees)) return;
+    if (!eng_context_active(r) || !isfinite(degrees)) return;
     r->cam_rot_deg = degrees;
     eng_batch_flush(r);
     eng_update_proj(r);
 }
 
 void eng_cam_reset(ENG_Renderer* r) {
-    if (!r) return;
+    if (!eng_context_active(r)) return;
     r->cam_x = 0.0f; r->cam_y = 0.0f;
     r->cam_zoom = 1.0f; r->cam_rot_deg = 0.0f;
     eng_batch_flush(r);
@@ -71,7 +71,7 @@ void eng_cam_world_to_screen(ENG_Renderer* r,
 }
 
 bool eng_cam_zoom_at(ENG_Renderer* r,float sx,float sy,float zoom) {
-    if (!r || !isfinite(sx) || !isfinite(sy) || !isfinite(zoom) || zoom<=0.001f) return false;
+    if (!eng_context_active(r) || !isfinite(sx) || !isfinite(sy) || !isfinite(zoom) || zoom<=0.001f) return false;
     float wx,wy;
     eng_cam_screen_to_world(r,sx,sy,&wx,&wy);
     double a=r->cam_rot_deg*(3.14159265358979323846/180.0);

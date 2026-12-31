@@ -295,7 +295,17 @@ static Value fn_テキスト折返し描画(int argc, Value* args) {
 
 #define FN(name, mn, mx) { #name, fn_##name, mn, mx }
 
+static Value fn_オフスクリーン作成(int argc,Value* args) {
+    int w,h;if(argc!=2||!rgba_arg_int(args,4096,&w)||!rgba_arg_int(args+1,4096,&h)||!w||!h)return BVAL(false);
+    ENG_Renderer* next=eng_create_hidden(w,h);if(!next)return BVAL(false);
+    if(g_r)eng_destroy(g_r);g_r=next;return BVAL(true);
+}
+static Value fn_コンテキスト有効化(int argc,Value* args){(void)argc;(void)args;return BVAL(eng_make_current(g_r));}
+static Value fn_ウィンドウ表示設定(int argc,Value* args){if(argc==1&&args->type==VALUE_BOOL)eng_set_visible(g_r,args->boolean);return NUL;}
 static HajimuPluginFunc funcs[] = {
+    FN(オフスクリーン作成,2,2),
+    FN(コンテキスト有効化,0,0),
+    FN(ウィンドウ表示設定,1,1),
     FN(RGBAバッファ画像作成,2,2), FN(RGBAバッファ領域更新,5,5),
     FN(描画先作成,2,2), FN(描画先開始,5,5), FN(描画先終了,0,0), FN(描画先画素,5,5),
     FN(クリップ積む,4,4), FN(クリップ戻す,0,0),

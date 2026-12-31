@@ -43,3 +43,9 @@ hajimu_system の公開 [buffer ABI v1](https://github.com/ReoShiozawa/hajimu_sy
     hajimu tests/system_lease_rgba.jp
 
 native回帰はFBOの色・透過合成、上下、入れ子clip、凹多角形、曲線、フェザーalpha、旧ID・範囲制限と状態復元を確認します。lease回帰は未ロードmodule拒否、stride検証、lease解放後の元buffer編集、画像生成・小領域のGPU更新画素を確認します。
+
+## 別GUIの描画ループから使う
+
+オフスクリーン作成(幅,高さ) は非表示の専用SDLウィンドウとGLコンテキストを作成（成否は真/偽）します。コンテキスト有効化() で自分の描画先を明示してから描画や画素取得を行ってください。ウィンドウ表示設定(真/偽) で表示切替できます。GUIで別途入力イベントを処理する場合は通常のSDL更新ループは不要です。
+
+はじむのi32 RGBAベクトルを経由し、呼出側GUIコンテキストへ戻して表示できます。macOSのCocoa/CGLによるnative context切替がSDLのcurrent情報に反映されない場合も実CGL contextを照合して強制再bind。誤ったcontextの資源変更を拒否します。破壊時には自分のGL資源を解放し、呼出時の別コンテキストを復元、所有SDL subsystem参照だけを返します。別のGLコンテキストにテクスチャ名を直接渡さないでください。

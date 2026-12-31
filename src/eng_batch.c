@@ -7,7 +7,7 @@
 
 /* ── 描画クリア ─────────────────────────────────────────*/
 void eng_clear(ENG_Renderer* r, float red, float green, float blue, float alpha) {
-    if (!r) return;
+    if (!eng_context_active(r)) return;
     eng_batch_flush(r);  /* 残りバッチをフラッシュ */
     if(r->target.id) {red*=alpha;green*=alpha;blue*=alpha;}
     glClearColor(red, green, blue, alpha);
@@ -16,7 +16,7 @@ void eng_clear(ENG_Renderer* r, float red, float green, float blue, float alpha)
 
 /* ── フラッシュ (フレーム末尾) ──────────────────────────*/
 void eng_flush(ENG_Renderer* r) {
-    if (!r) return;
+    if (!eng_context_active(r)) return;
     eng_batch_flush(r);
     if(!r->target.id)SDL_GL_SwapWindow(r->window);
 }
@@ -24,7 +24,7 @@ void eng_flush(ENG_Renderer* r) {
 /* ── スプライト描画 ─────────────────────────────────────*/
 void eng_draw_sprite(ENG_Renderer* r, ENG_TexID id,
                      float x, float y, float w, float h) {
-    if (!r || !id) return;
+    if (!eng_context_active(r) || !id) return;
     GLuint gl_id = eng_tex_gl_id(r, id);
     if (!gl_id) return;
     bool target=eng_tex_is_target(r,id);
@@ -41,7 +41,7 @@ void eng_draw_sprite_ex(ENG_Renderer* r, ENG_TexID id,
                         float x, float y, float w, float h,
                         float rot, float ox, float oy,
                         float cr, float cg, float cb, float ca) {
-    if (!r || !id) return;
+    if (!eng_context_active(r) || !id) return;
     GLuint gl_id = eng_tex_gl_id(r, id);
     if (!gl_id) return;
     bool target=eng_tex_is_target(r,id);
@@ -57,7 +57,7 @@ void eng_draw_sprite_ex(ENG_Renderer* r, ENG_TexID id,
 void eng_draw_sprite_uv(ENG_Renderer* r, ENG_TexID id,
                         float x,  float y,  float w,  float h,
                         float u0, float v0, float u1, float v1) {
-    if (!r || !id) return;
+    if (!eng_context_active(r) || !id) return;
     GLuint gl_id = eng_tex_gl_id(r, id);
     if (!gl_id) return;
     if(eng_tex_is_target(r,id)) {v0=1-v0;v1=1-v1;}
@@ -75,7 +75,7 @@ void eng_draw_sprite_uv_ex(ENG_Renderer* r, ENG_TexID id,
                            float u0, float v0, float u1, float v1,
                            float rot, float ox, float oy,
                            float cr, float cg, float cb, float ca) {
-    if (!r || !id) return;
+    if (!eng_context_active(r) || !id) return;
     GLuint gl_id = eng_tex_gl_id(r, id);
     if (!gl_id) return;
     if(eng_tex_is_target(r,id)) {v0=1-v0;v1=1-v1;}
@@ -92,7 +92,7 @@ void eng_draw_sprite_uv_ex(ENG_Renderer* r, ENG_TexID id,
 void eng_fill_rect(ENG_Renderer* r,
                    float x, float y, float w, float h,
                    float cr, float cg, float cb, float ca) {
-    if (!r) return;
+    if (!eng_context_active(r)) return;
     eng_batch_push_quad(r,
         x, y, w, h,
         0.0f, 0.0f, 1.0f, 1.0f,
@@ -105,7 +105,7 @@ void eng_fill_rect(ENG_Renderer* r,
 void eng_draw_rect(ENG_Renderer* r,
                    float x, float y, float w, float h,
                    float cr, float cg, float cb, float ca) {
-    if (!r) return;
+    if (!eng_context_active(r)) return;
     float t = 1.0f; /* 線幅 1px */
     eng_fill_rect(r, x,       y,       w, t, cr, cg, cb, ca);  /* 上 */
     eng_fill_rect(r, x,       y+h-t,   w, t, cr, cg, cb, ca);  /* 下 */
@@ -118,7 +118,7 @@ void eng_draw_rect(ENG_Renderer* r,
 void eng_fill_circle(ENG_Renderer* r,
                      float cx, float cy, float radius,
                      float cr, float cg, float cb, float ca) {
-    if (!r) return;
+    if (!eng_context_active(r)) return;
     int segs = 32;
     float step = (float)(2.0 * 3.14159265358979323846 / segs);
     for (int i = 0; i < segs; ++i) {
@@ -149,7 +149,7 @@ void eng_fill_circle(ENG_Renderer* r,
 void eng_draw_circle(ENG_Renderer* r,
                      float cx, float cy, float radius,
                      float cr, float cg, float cb, float ca) {
-    if (!r) return;
+    if (!eng_context_active(r)) return;
     int segs = 32;
     float step = (float)(2.0 * 3.14159265358979323846 / segs);
     for (int i = 0; i < segs; ++i) {
@@ -167,7 +167,7 @@ void eng_draw_circle(ENG_Renderer* r,
 void eng_draw_line(ENG_Renderer* r,
                    float x1, float y1, float x2, float y2,
                    float cr, float cg, float cb, float ca) {
-    if (!r) return;
+    if (!eng_context_active(r)) return;
     float dx = x2 - x1, dy = y2 - y1;
     float len = sqrtf(dx*dx + dy*dy);
     if (len < 0.001f) return;
@@ -193,7 +193,7 @@ void eng_draw_sprite_flip(ENG_Renderer* r, ENG_TexID id,
                           bool flip_x, bool flip_y,
                           float rot,
                           float cr, float cg, float cb, float ca) {
-    if (!r || !id) return;
+    if (!eng_context_active(r) || !id) return;
     GLuint gl_id = eng_tex_gl_id(r, id);
     if (!gl_id) return;
     float u0 = flip_x ? 1.0f : 0.0f;
@@ -221,7 +221,7 @@ static void clip_apply(ENG_Renderer* r,ClipRect c) {
     else glDisable(GL_SCISSOR_TEST);
 }
 static bool clip_convert(ENG_Renderer* r,float x,float y,float w,float h,ClipRect* c) {
-    if(!r||!isfinite(x)||!isfinite(y)||!isfinite(w)||!isfinite(h)||w<0||h<0)return false;
+    if(!eng_context_active(r)||!isfinite(x)||!isfinite(y)||!isfinite(w)||!isfinite(h)||w<0||h<0)return false;
     int dw=r->target.id?r->target.w:r->drawable_w,dh=r->target.id?r->target.h:r->drawable_h;
     int lw=r->target.id?r->target.w:r->win_w,lh=r->target.id?r->target.h:r->win_h;
     if(dw<=0||dh<=0||lw<=0||lh<=0)return false;
@@ -236,7 +236,7 @@ void eng_clip_begin(ENG_Renderer* r,float x,float y,float w,float h) {
     r->clip_depth=0;clip_apply(r,c);
 }
 void eng_clip_end(ENG_Renderer* r) {
-    if(!r)return;r->clip_depth=0;clip_apply(r,(ClipRect){0});
+    if(!eng_context_active(r))return;r->clip_depth=0;clip_apply(r,(ClipRect){0});
 }
 bool eng_clip_push(ENG_Renderer* r,float x,float y,float w,float h) {
     ClipRect c;
@@ -251,7 +251,7 @@ bool eng_clip_push(ENG_Renderer* r,float x,float y,float w,float h) {
     r->clip_stack[r->clip_depth++]=previous;clip_apply(r,c);return true;
 }
 bool eng_clip_pop(ENG_Renderer* r) {
-    if(!r||!r->clip_depth)return false;
+    if(!eng_context_active(r)||!r->clip_depth)return false;
     clip_apply(r,r->clip_stack[--r->clip_depth]);return true;
 }
 
@@ -259,7 +259,7 @@ bool eng_clip_pop(ENG_Renderer* r) {
 void eng_fill_tri(ENG_Renderer* r,
                   float x0, float y0, float x1, float y1, float x2, float y2,
                   float cr, float cg, float cb, float ca) {
-    if (!r) return;
+    if (!eng_context_active(r)) return;
     ENG_Batch* b = &r->batch;
     if (b->quad_count > 0 && b->use_tex) eng_batch_flush(r);
     if (b->quad_count >= ENG_MAX_BATCH)  eng_batch_flush(r);

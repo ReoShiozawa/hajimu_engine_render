@@ -50,7 +50,7 @@ static int live_slot(const ENG_Renderer* r, ENG_TexID id) {
 
 /* ── テクスチャロード ───────────────────────────────────*/
 ENG_TexID eng_load_texture(ENG_Renderer* r, const char* path) {
-    if (!r || !path) return 0;
+    if (!eng_context_active(r) || !path) return 0;
 
     /* 空きスロットを探す */
     int slot=free_slot(r);
@@ -84,7 +84,7 @@ ENG_TexID eng_load_texture(ENG_Renderer* r, const char* path) {
 /* ── テクスチャ解放 ─────────────────────────────────────*/
 void eng_free_texture(ENG_Renderer* r, ENG_TexID id) {
     int slot=live_slot(r,id);
-    if (slot<0 || r->target.id==id) return;
+    if (!eng_context_active(r) || slot<0 || r->target.id==id) return;
 
     if (r->batch.quad_count && r->batch.use_tex && r->batch.current_tex == r->textures[slot].gl_id)
         eng_batch_flush(r);
@@ -148,7 +148,7 @@ static bool rgba_size(int w,int h,size_t bytes) {
 }
 ENG_TexID eng_create_rgba(ENG_Renderer* r,int w,int h,const uint8_t* data,size_t bytes) {
     const size_t budget=64u*1024u*1024u;
-    if (!r || !data || !rgba_size(w,h,bytes) || bytes>budget-r->dynamic_texture_bytes) return 0;
+    if (!eng_context_active(r) || !data || !rgba_size(w,h,bytes) || bytes>budget-r->dynamic_texture_bytes) return 0;
     int slot=free_slot(r);
     if (slot<0 || glGetError()!=GL_NO_ERROR) return 0;
     UnpackScope state; begin_unpack(&state);
@@ -163,7 +163,7 @@ ENG_TexID eng_create_rgba(ENG_Renderer* r,int w,int h,const uint8_t* data,size_t
 bool eng_update_rgba(ENG_Renderer* r,ENG_TexID id,int x,int y,int w,int h,
                      const uint8_t* data,size_t bytes) {
     int slot=live_slot(r,id);
-    if (slot<0 || !data || !rgba_size(w,h,bytes)) return false;
+    if (!eng_context_active(r) || slot<0 || !data || !rgba_size(w,h,bytes)) return false;
     ENG_TexEntry* tex=&r->textures[slot];
     if (!tex->dynamic_rgba || x<0 || y<0 || w>tex->w || h>tex->h ||
         x>tex->w-w || y>tex->h-h || glGetError()!=GL_NO_ERROR) return false;
@@ -187,9 +187,7 @@ bool eng_gl_is_target(ENG_Renderer* r,GLuint gl_id) {
         if(r->textures[i].target_fbo && r->textures[i].gl_id==gl_id)return true;
     return false;
 }
-static bool target_context(ENG_Renderer* r) {
-    return r && SDL_GL_GetCurrentContext()==r->gl_ctx;
-}
+static bool target_context(ENG_Renderer* r) {return eng_context_active(r);}
 ENG_TexID eng_target_create(ENG_Renderer* r,int w,int h) {
     if(!target_context(r)||w<=0||h<=0||w>4096||h>4096)return 0;
     size_t bytes=(size_t)w*h*4;const size_t budget=64u*1024u*1024u;

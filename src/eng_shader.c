@@ -162,6 +162,7 @@ void eng_batch_init(ENG_Batch* b, GLuint prog) {
 
 /* ── バッチフラッシュ ───────────────────────────────────*/
 void eng_batch_flush(ENG_Renderer* r) {
+    if(!eng_context_active(r))return;
     ENG_Batch* b = &r->batch;
     if (b->quad_count == 0) return;
 

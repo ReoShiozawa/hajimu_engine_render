@@ -9,6 +9,7 @@
 
 /* ── ヘルパー: 投影行列の更新 ──────────────────────────*/
 void eng_update_proj(ENG_Renderer* r) {
+    if(!eng_context_active(r))return;
     /* 直交投影 + カメラ変換
      * 基底: (0,0) 左上、(win_w, win_h) 右下
      * カメラ: 平行移動 + ズーム + 回転
@@ -54,12 +55,16 @@ void eng_update_proj(ENG_Renderer* r) {
 }
 
 /* ── 生成 ───────────────────────────────────────────────*/
-ENG_Renderer* eng_create(const char* title, int width, int height) {
+static ENG_Renderer* eng_create_impl(const char* title, int width, int height,bool hidden) {
+    if(width<=0||height<=0||width>16384||height>16384)return NULL;
     /* SDL 初期化 */
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_TIMER) != 0) {
+    if (SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_TIMER) != 0) {
         fprintf(stderr, "[eng_render] SDL_Init: %s\n", SDL_GetError());
         return NULL;
     }
+
+    SDL_Window* previous_window=SDL_GL_GetCurrentWindow();
+    SDL_GLContext previous=SDL_GL_GetCurrentContext();
 
     /* OpenGL 3.3 Core Profile */
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
@@ -72,11 +77,12 @@ ENG_Renderer* eng_create(const char* title, int width, int height) {
         title,
         SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
         width, height,
-        SDL_WINDOW_OPENGL | SDL_WINDOW_ALLOW_HIGHDPI
+        SDL_WINDOW_OPENGL | SDL_WINDOW_ALLOW_HIGHDPI | (hidden?SDL_WINDOW_HIDDEN:0)
     );
     if (!win) {
         fprintf(stderr, "[eng_render] SDL_CreateWindow: %s\n", SDL_GetError());
-        SDL_Quit();
+        if(previous)SDL_GL_MakeCurrent(previous_window,previous);
+        SDL_QuitSubSystem(SDL_INIT_VIDEO|SDL_INIT_EVENTS|SDL_INIT_TIMER);
         return NULL;
     }
 
@@ -84,15 +90,22 @@ ENG_Renderer* eng_create(const char* title, int width, int height) {
     if (!ctx) {
         fprintf(stderr, "[eng_render] SDL_GL_CreateContext: %s\n", SDL_GetError());
         SDL_DestroyWindow(win);
-        SDL_Quit();
+        if(previous)SDL_GL_MakeCurrent(previous_window,previous);
+        SDL_QuitSubSystem(SDL_INIT_VIDEO|SDL_INIT_EVENTS|SDL_INIT_TIMER);
         return NULL;
     }
-    SDL_GL_MakeCurrent(win, ctx);
+    if(SDL_GL_MakeCurrent(win,ctx)!=0) {
+        SDL_GL_DeleteContext(ctx);SDL_DestroyWindow(win);
+        if(previous)SDL_GL_MakeCurrent(previous_window,previous);
+        SDL_QuitSubSystem(SDL_INIT_VIDEO|SDL_INIT_EVENTS|SDL_INIT_TIMER);
+        return NULL;
+    }
 #ifdef _WIN32
     if (!win_gl_load()) {
         SDL_GL_DeleteContext(ctx);
         SDL_DestroyWindow(win);
-        SDL_Quit();
+        if(previous)SDL_GL_MakeCurrent(previous_window,previous);
+        SDL_QuitSubSystem(SDL_INIT_VIDEO|SDL_INIT_EVENTS|SDL_INIT_TIMER);
         return NULL;
     }
 #endif
@@ -110,12 +123,16 @@ ENG_Renderer* eng_create(const char* title, int width, int height) {
     if (!r) {
         SDL_GL_DeleteContext(ctx);
         SDL_DestroyWindow(win);
-        SDL_Quit();
+        if(previous)SDL_GL_MakeCurrent(previous_window,previous);
+        SDL_QuitSubSystem(SDL_INIT_VIDEO|SDL_INIT_EVENTS|SDL_INIT_TIMER);
         return NULL;
     }
 
     r->window  = win;
     r->gl_ctx  = ctx;
+#ifdef __APPLE__
+    r->native_context=CGLGetCurrentContext();
+#endif
     r->win_w   = width;
     r->win_h   = height;
     r->drawable_w = dw;
@@ -136,7 +153,8 @@ ENG_Renderer* eng_create(const char* title, int width, int height) {
         free(r);
         SDL_GL_DeleteContext(ctx);
         SDL_DestroyWindow(win);
-        SDL_Quit();
+        if(previous)SDL_GL_MakeCurrent(previous_window,previous);
+        SDL_QuitSubSystem(SDL_INIT_VIDEO|SDL_INIT_EVENTS|SDL_INIT_TIMER);
         return NULL;
     }
     eng_batch_init(&r->batch, r->batch.prog);
@@ -152,9 +170,37 @@ ENG_Renderer* eng_create(const char* title, int width, int height) {
     return r;
 }
 
+ENG_Renderer* eng_create(const char* title,int width,int height) {return eng_create_impl(title,width,height,false);}
+ENG_Renderer* eng_create_hidden(int width,int height) {return eng_create_impl("2D offscreen",width,height,true);}
+bool eng_context_active(ENG_Renderer* r) {
+    if(!r||SDL_GL_GetCurrentContext()!=r->gl_ctx)return false;
+#ifdef __APPLE__
+    if(CGLGetCurrentContext()!=r->native_context)return false;
+#endif
+    return true;
+}
+bool eng_make_current(ENG_Renderer* r) {
+    if(!r)return false;
+    if(SDL_GL_GetCurrentContext()==r->gl_ctx){
+#ifdef __APPLE__
+        if(CGLGetCurrentContext()==r->native_context)return true;
+#endif
+        if(SDL_GL_MakeCurrent(r->window,NULL)!=0)return false;
+    }
+    if(SDL_GL_MakeCurrent(r->window,r->gl_ctx)!=0)return false;
+#ifdef __APPLE__
+    return CGLGetCurrentContext()==r->native_context;
+#else
+    return true;
+#endif
+}
+void eng_set_visible(ENG_Renderer* r,bool visible) {
+    if(r){if(visible)SDL_ShowWindow(r->window);else SDL_HideWindow(r->window);}
+}
+
 /* ── イベント処理 ───────────────────────────────────────*/
 bool eng_update(ENG_Renderer* r) {
-    if (!r || r->quit_requested) return false;
+    if (!eng_context_active(r) || r->quit_requested) return false;
     if (r->target.id) return true;  /* 画面のresizeイベントはend後に処理 */
 
     /* delta time */
@@ -216,10 +262,18 @@ bool eng_update(ENG_Renderer* r) {
 void eng_destroy(ENG_Renderer* r) {
     if (!r) return;
 
-    if(r->target.id) eng_target_end(r);
+    SDL_Window* previous_window=SDL_GL_GetCurrentWindow();
+    SDL_GLContext previous=SDL_GL_GetCurrentContext();
+#ifdef __APPLE__
+    CGLContextObj previous_native=CGLGetCurrentContext();
+    if(previous_native==r->native_context)previous_native=NULL;
+#endif
+    if(previous==r->gl_ctx)previous=NULL;
+    bool current=eng_make_current(r);
+    if(current && r->target.id)eng_target_end(r);
     /* テクスチャ解放 */
     for (int i = 0; i < ENG_MAX_TEXTURES; ++i) {
-        if (r->textures[i].used) {
+        if (current && r->textures[i].used) {
             glDeleteFramebuffers(1, &r->textures[i].target_fbo);
             glDeleteTextures(1, &r->textures[i].gl_id);
         }
@@ -228,7 +282,7 @@ void eng_destroy(ENG_Renderer* r) {
     /* フォント解放 */
     for (int i = 0; i < ENG_MAX_FONTS; ++i) {
         if (r->fonts[i].used) {
-            glDeleteTextures(1, &r->fonts[i].atlas_tex);
+            if(current)glDeleteTextures(1, &r->fonts[i].atlas_tex);
             free(r->fonts[i].glyphs);
             free(r->fonts[i].font_info);
             free(r->fonts[i].ttf_data);
@@ -236,15 +290,20 @@ void eng_destroy(ENG_Renderer* r) {
     }
 
     /* バッチ解放 */
-    if (r->batch.blank_tex) glDeleteTextures(1,&r->batch.blank_tex);
-    if (r->batch.vao) glDeleteVertexArrays(1, &r->batch.vao);
-    if (r->batch.vbo) glDeleteBuffers(1, &r->batch.vbo);
-    if (r->batch.ibo) glDeleteBuffers(1, &r->batch.ibo);
-    if (r->batch.prog) glDeleteProgram(r->batch.prog);
+    if (current && r->batch.blank_tex) glDeleteTextures(1,&r->batch.blank_tex);
+    if (current && r->batch.vao) glDeleteVertexArrays(1, &r->batch.vao);
+    if (current && r->batch.vbo) glDeleteBuffers(1, &r->batch.vbo);
+    if (current && r->batch.ibo) glDeleteBuffers(1, &r->batch.ibo);
+    if (current && r->batch.prog) glDeleteProgram(r->batch.prog);
 
     SDL_GL_DeleteContext(r->gl_ctx);
     SDL_DestroyWindow(r->window);
-    SDL_Quit();
+    if(previous)SDL_GL_MakeCurrent(previous_window,previous);
+    SDL_QuitSubSystem(SDL_INIT_VIDEO|SDL_INIT_EVENTS|SDL_INIT_TIMER);
+#ifdef __APPLE__
+    /* Cocoaなどのnative hostはSDL currentとは別のことがある。 */
+    if(previous_native && CGLGetCurrentContext()!=previous_native)CGLSetCurrentContext(previous_native);
+#endif
     free(r);
 }
 
@@ -299,7 +358,7 @@ int   eng_randi(int mn, int mx) {
 }
 /* ── フルスクリーン / カーソル ──────────────────────────────────────*/
 void eng_set_fullscreen(ENG_Renderer* r, bool fullscreen) {
-    if (!r || r->target.id) return;
+    if (!eng_context_active(r) || r->target.id) return;
     Uint32 flags = fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0;
     SDL_SetWindowFullscreen(r->window, flags);
     SDL_GetWindowSize(r->window, &r->win_w, &r->win_h);
