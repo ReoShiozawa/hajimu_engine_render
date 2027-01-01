@@ -13,7 +13,7 @@ static void expect_pixel(ENG_Renderer* r,int x,int y,int red,int green,int blue,
 }
 int main(void) {
     int failures=0;
-    ENG_Renderer* r=eng_create("RGBA / zoom regression",96,64);
+    ENG_Renderer* r=eng_create_hidden(96,64);
     if(!r) return 1;
     printf("Renderer: %s\n",(const char*)glGetString(GL_RENDERER));
     uint8_t source[]={255,0,0,255, 255,255,255,255, 0,0,255,255, 0,0,0,255};

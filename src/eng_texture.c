@@ -212,11 +212,15 @@ ENG_TexID eng_target_create(ENG_Renderer* r,int w,int h) {
     return current_id(r,slot);
 }
 static void restore_cap(GLenum cap,GLboolean enabled) {if(enabled)glEnable(cap);else glDisable(cap);}
-bool eng_target_begin(ENG_Renderer* r,ENG_TexID id,float red,float green,float blue,float alpha) {
+static bool target_begin_impl(ENG_Renderer* r,ENG_TexID id,bool partial,
+                              int x,int y,int w,int h,float red,float green,float blue,float alpha) {
     int slot=live_slot(r,id);
     if(!target_context(r)||slot<0||r->target.id||!r->textures[slot].target_fbo||
         !(red>=0&&red<=1&&green>=0&&green<=1&&blue>=0&&blue<=1&&alpha>=0&&alpha<=1)||
         glGetError()!=GL_NO_ERROR)return false;
+    const ENG_TexEntry* dest=&r->textures[slot];
+    if(partial && (!dest->target_ready||x<0||y<0||w<=0||h<=0||w>dest->w||h>dest->h||
+                   x>dest->w-w||y>dest->h-h)) return false;
     eng_batch_flush(r); /* 旧描画先へのキューを先に確定 */
     TargetScope* s=&r->target;
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&s->draw);glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&s->read);
@@ -235,16 +239,28 @@ bool eng_target_begin(ENG_Renderer* r,ENG_TexID id,float red,float green,float b
     s->previous_clip=(ClipRect){r->clip_active,r->clip_x,r->clip_y,r->clip_w,r->clip_h};
     s->clip_depth=r->clip_depth;memcpy(s->clips,r->clip_stack,sizeof(s->clips));
     r->clip_active=false;r->clip_depth=0;
-    s->id=id;s->w=r->textures[slot].w;s->h=r->textures[slot].h;
+    s->id=id;s->w=dest->w;s->h=dest->h;
+    s->damage_floor=partial?(ClipRect){true,x,s->h-y-h,w,h}:(ClipRect){0};
     r->textures[slot].target_ready=false;
     glBindFramebuffer(GL_FRAMEBUFFER,r->textures[slot].target_fbo);glViewport(0,0,s->w,s->h);
     glDisable(GL_SCISSOR_TEST);glDisable(GL_DEPTH_TEST);glDisable(GL_STENCIL_TEST);glDisable(GL_CULL_FACE);glDisable(GL_FRAMEBUFFER_SRGB);
     glEnable(GL_BLEND);glBlendFuncSeparate(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA,GL_ONE,GL_ONE_MINUS_SRC_ALPHA);
     glBlendEquationSeparate(GL_FUNC_ADD,GL_FUNC_ADD);glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
     r->cam_x=r->cam_y=r->cam_rot_deg=0;r->cam_zoom=1;eng_update_proj(r);
+    if(partial) {
+        r->clip_active=true; r->clip_x=x; r->clip_y=s->h-y-h; r->clip_w=w; r->clip_h=h;
+        glEnable(GL_SCISSOR_TEST); glScissor(r->clip_x,r->clip_y,w,h);
+    }
     eng_clear(r,red,green,blue,alpha);
     if(glGetError()!=GL_NO_ERROR){eng_target_end(r);r->textures[slot].target_ready=false;return false;}
     return true;
+}
+bool eng_target_begin(ENG_Renderer* r,ENG_TexID id,float red,float green,float blue,float alpha) {
+    return target_begin_impl(r,id,false,0,0,0,0,red,green,blue,alpha);
+}
+bool eng_target_begin_region(ENG_Renderer* r,ENG_TexID id,int x,int y,int w,int h,
+                             float red,float green,float blue,float alpha) {
+    return target_begin_impl(r,id,true,x,y,w,h,red,green,blue,alpha);
 }
 bool eng_target_end(ENG_Renderer* r) {
     if(!target_context(r)||!r->target.id)return false;
@@ -264,7 +280,7 @@ bool eng_target_end(ENG_Renderer* r) {
     r->cam_x=s->camera[0];r->cam_y=s->camera[1];r->cam_zoom=s->camera[2];r->cam_rot_deg=s->camera[3];
     r->clip_active=s->previous_clip.active;r->clip_x=s->previous_clip.x;r->clip_y=s->previous_clip.y;
     r->clip_w=s->previous_clip.w;r->clip_h=s->previous_clip.h;r->clip_depth=s->clip_depth;
-    memcpy(r->clip_stack,s->clips,sizeof(s->clips));s->id=0;eng_update_proj(r);
+    memcpy(r->clip_stack,s->clips,sizeof(s->clips));s->id=0;s->damage_floor=(ClipRect){0};eng_update_proj(r);
     glUseProgram((GLuint)s->prog);glBindVertexArray((GLuint)s->vao);glBindBuffer(GL_ARRAY_BUFFER,(GLuint)s->array);
     glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,(GLuint)s->tex0);glActiveTexture((GLenum)s->active);
     if(slot>=0)r->textures[slot].target_ready=ok;

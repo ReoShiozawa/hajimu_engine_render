@@ -187,6 +187,13 @@ bool eng_update_rgba(ENG_Renderer* r, ENG_TexID id, int x, int y, int w, int h,
 /* 独立の2D描画先。通常のsprite/図形/文字描画を使った後、endで戻る。 */
 ENG_TexID eng_target_create(ENG_Renderer*,int width,int height);
 bool eng_target_begin(ENG_Renderer*,ENG_TexID,float r,float g,float b,float a);
+/* 完成画像を保持し、左上原点の矩形内のみ消去・再描画する。範囲外は既存RGBAを保つ。 */
+bool eng_target_begin_region(ENG_Renderer*,ENG_TexID,int x,int y,int w,int h,float r,float g,float b,float a);
+typedef struct { float x,y,w,h,r,g,b,a; } ENG_RectDraw;
+typedef struct { uint64_t draw_calls,vertex_upload_bytes; } ENG_BatchMetrics;
+/* 順序を保持し、全入力検証後にまとめてキューへ渡す。最大16,384矩形。 */
+bool eng_fill_rects(ENG_Renderer*,const ENG_RectDraw*,uint32_t count);
+bool eng_batch_metrics(ENG_Renderer*,ENG_BatchMetrics* out,bool reset);
 bool eng_target_end(ENG_Renderer*);
 bool eng_target_read(ENG_Renderer*,ENG_TexID,int x,int y,int w,int h,uint8_t*,size_t bytes);
 ENG_TexID eng_load_texture(ENG_Renderer* r, const char* path);

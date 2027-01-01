@@ -12,7 +12,7 @@ static void expect(ENG_Renderer* r,ENG_TexID id,int x,int y,int red,int green,in
 }
 int main(void) {
     int failures=0;
-    ENG_Renderer* r=eng_create("Sketch target",128,96);if(!r)return 2;
+    ENG_Renderer* r=eng_create_hidden(128,96);if(!r)return 2;
     printf("Renderer: %s\n",glGetString(GL_RENDERER));
     ENG_TexID target=eng_target_create(r,64,64),second=eng_target_create(r,64,64);
     CHECK(target && second && target!=second);
