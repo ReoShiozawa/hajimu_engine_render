@@ -71,11 +71,15 @@ typedef struct {
 } ENG_FontGlyph;
 
 typedef struct {
+    ENG_FontID id;
     GLuint  atlas_tex;
     float   size;
     float   scale;
     float   raster_ratio; /* 字形画像だけを高解像度化し、配置は論理座標を維持する。 */
-    bool    used;
+    bool    used,auto_density;
+    ENG_FontID fallback[4];
+    uint32_t fallback_count;
+    size_t ttf_bytes;
     unsigned char* ttf_data;
     void*   font_info; /* stbtt_fontinfo */
     ENG_FontGlyph* glyphs;
@@ -149,6 +153,7 @@ struct ENG_Renderer {
     /* フォントプール */
     ENG_FontEntry fonts[ENG_MAX_FONTS];
     int           font_count;
+    size_t font_bytes;
 };
 
 /* ── 内部関数 ───────────────────────────────────────────*/

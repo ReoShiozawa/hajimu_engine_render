@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <limits.h>
 #include <string.h>
+#include <stdatomic.h>
 
 /* ── OpenGL テクスチャ生成ヘルパー ──────────────────────*/
 static GLuint upload_texture(const unsigned char* pixels,
@@ -33,52 +34,31 @@ static GLuint upload_texture(const unsigned char* pixels,
     return tex;
 }
 
-/* 世代の上限に達したスロットは再利用しない。IDははじむのint経由でも表現可能。 */
+/* 同じプロセスの別contextでも同じ資源IDを発行しない。従来のO(1) slot lookupを保つ。 */
+static _Atomic unsigned tex_next[ENG_MAX_TEXTURES];
 static int free_slot(const ENG_Renderer* r) {
     for (int i=0;i<ENG_MAX_TEXTURES;++i)
-        if (!r->textures[i].used && r->tex_generation[i]<=(unsigned)(INT_MAX-1-i)/ENG_MAX_TEXTURES) return i;
+        if (!r->textures[i].used &&
+            atomic_load_explicit(&tex_next[i],memory_order_relaxed)<=(unsigned)(INT_MAX-1-i)/ENG_MAX_TEXTURES) return i;
     return -1;
 }
 static ENG_TexID current_id(const ENG_Renderer* r,int slot) {
     return r->tex_generation[slot]*ENG_MAX_TEXTURES+(unsigned)slot+1;
 }
+static bool assign_generation(ENG_Renderer* r,int slot) {
+    unsigned next=atomic_load_explicit(&tex_next[slot],memory_order_relaxed);
+    unsigned max=(INT_MAX-1-slot)/ENG_MAX_TEXTURES;
+    while(next<=max) {
+        if(atomic_compare_exchange_weak_explicit(&tex_next[slot],&next,next+1,memory_order_relaxed,memory_order_relaxed)) {
+            r->tex_generation[slot]=next;return true;
+        }
+    }
+    return false;
+}
 static int live_slot(const ENG_Renderer* r, ENG_TexID id) {
     if (!r || !id || id>(unsigned)INT_MAX) return -1;
     int slot=(int)((id-1)%ENG_MAX_TEXTURES);
     return r->textures[slot].used && current_id(r,slot)==id ? slot:-1;
-}
-
-/* ── テクスチャロード ───────────────────────────────────*/
-ENG_TexID eng_load_texture(ENG_Renderer* r, const char* path) {
-    if (!eng_context_active(r) || !path) return 0;
-
-    /* 空きスロットを探す */
-    int slot=free_slot(r);
-    if (slot < 0) {
-        fprintf(stderr, "[eng_render] テクスチャスロット不足\n");
-        return 0;
-    }
-
-    /* stb_image でロード (Y 軸を反転: OpenGL は Y 下→上) */
-    stbi_set_flip_vertically_on_load(0); /* スプライトは反転しない */
-    int w, h, ch;
-    unsigned char* pixels = stbi_load(path, &w, &h, &ch, 4);
-    if (!pixels) {
-        fprintf(stderr, "[eng_render] テクスチャロード失敗: %s — %s\n",
-                path, stbi_failure_reason());
-        return 0;
-    }
-
-    GLuint gl_id = upload_texture(pixels, w, h, 4);
-    stbi_image_free(pixels);
-
-    r->textures[slot].gl_id = gl_id;
-    r->textures[slot].w     = w;
-    r->textures[slot].h     = h;
-    r->textures[slot].used  = true;
-    r->tex_count++;
-
-    return current_id(r,slot);
 }
 
 /* ── テクスチャ解放 ─────────────────────────────────────*/
@@ -92,7 +72,6 @@ void eng_free_texture(ENG_Renderer* r, ENG_TexID id) {
     if(r->textures[slot].target_fbo) { glDeleteFramebuffers(1,&r->textures[slot].target_fbo); --r->target_count; }
     if (r->textures[slot].dynamic_rgba || r->textures[slot].target_fbo)
         r->dynamic_texture_bytes-=(size_t)r->textures[slot].w*r->textures[slot].h*4;
-    ++r->tex_generation[slot];
     memset(&r->textures[slot], 0, sizeof(r->textures[slot]));
     r->tex_count--;
 }
@@ -143,6 +122,42 @@ static void end_unpack(const UnpackScope* s) {
     glBindTexture(GL_TEXTURE_2D,(GLuint)s->binding);
     glActiveTexture((GLenum)s->active);
 }
+/* ── テクスチャロード ───────────────────────────────────*/
+ENG_TexID eng_load_texture(ENG_Renderer* r, const char* path) {
+    if (!eng_context_active(r) || !path) return 0;
+
+    /* 空きスロットを探す */
+    int slot=free_slot(r);
+    if (slot < 0) {
+        fprintf(stderr, "[eng_render] テクスチャスロット不足\n");
+        return 0;
+    }
+
+    /* stb_image でロード (Y 軸を反転: OpenGL は Y 下→上) */
+    stbi_set_flip_vertically_on_load(0); /* スプライトは反転しない */
+    int w, h, ch;
+    unsigned char* pixels = stbi_load(path, &w, &h, &ch, 4);
+    if (!pixels) {
+        fprintf(stderr, "[eng_render] テクスチャロード失敗: %s — %s\n",
+                path, stbi_failure_reason());
+        return 0;
+    }
+
+    if(w<=0||h<=0||w>4096||h>4096||glGetError()!=GL_NO_ERROR){stbi_image_free(pixels);return 0;}
+    UnpackScope state;begin_unpack(&state);
+    GLuint gl_id=upload_texture(pixels,w,h,4);
+    GLenum err=glGetError();end_unpack(&state);stbi_image_free(pixels);
+    if(!gl_id||err!=GL_NO_ERROR||!assign_generation(r,slot)) {glDeleteTextures(1,&gl_id);return 0;}
+
+    r->textures[slot].gl_id = gl_id;
+    r->textures[slot].w     = w;
+    r->textures[slot].h     = h;
+    r->textures[slot].used  = true;
+    r->tex_count++;
+
+    return current_id(r,slot);
+}
+
 static bool rgba_size(int w,int h,size_t bytes) {
     return w>0 && h>0 && w<=4096 && h<=4096 && bytes==(size_t)w*(size_t)h*4;
 }
@@ -155,7 +170,7 @@ ENG_TexID eng_create_rgba(ENG_Renderer* r,int w,int h,const uint8_t* data,size_t
     GLuint gl_id=upload_texture(data,w,h,4);
     GLenum err=glGetError();
     end_unpack(&state);
-    if (!gl_id || err!=GL_NO_ERROR) { glDeleteTextures(1,&gl_id); return 0; }
+    if (!gl_id || err!=GL_NO_ERROR || !assign_generation(r,slot)) { glDeleteTextures(1,&gl_id); return 0; }
     r->textures[slot]=(ENG_TexEntry){.gl_id=gl_id,.w=w,.h=h,.used=true,.dynamic_rgba=true};
     ++r->tex_count; r->dynamic_texture_bytes+=bytes;
     return current_id(r,slot);
@@ -206,7 +221,7 @@ ENG_TexID eng_target_create(ENG_Renderer* r,int w,int h) {
     glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,tex,0);
     bool ok=tex&&fbo&&glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE&&glGetError()==GL_NO_ERROR;
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER,(GLuint)draw);glBindFramebuffer(GL_READ_FRAMEBUFFER,(GLuint)read);end_unpack(&scope);
-    if(!ok){glDeleteFramebuffers(1,&fbo);glDeleteTextures(1,&tex);return 0;}
+    if(!ok||!assign_generation(r,slot)){glDeleteFramebuffers(1,&fbo);glDeleteTextures(1,&tex);return 0;}
     r->textures[slot]=(ENG_TexEntry){.gl_id=tex,.target_fbo=fbo,.used=true,.w=w,.h=h};
     r->dynamic_texture_bytes+=bytes;++r->tex_count;++r->target_count;
     return current_id(r,slot);
@@ -313,4 +328,21 @@ bool eng_target_read(ENG_Renderer* r,ENG_TexID id,int x,int y,int w,int h,uint8_
         out[i+k]=(uint8_t)(v>255?255:v);
     }
     return true;
+}
+
+bool eng_target_invalidate(ENG_Renderer* r,ENG_TexID id) {
+    int slot=live_slot(r,id);
+    if(!target_context(r)||slot<0||!r->textures[slot].target_fbo||r->target.id==id||glGetError()!=GL_NO_ERROR)return false;
+    if(r->batch.quad_count&&r->batch.use_tex&&r->batch.current_tex==r->textures[slot].gl_id)eng_batch_flush(r);
+    if(glGetError()!=GL_NO_ERROR)return false;
+    r->textures[slot].target_ready=false;return true;
+}
+ENG_TexID eng_target_rebuild(ENG_Renderer* r,ENG_TexID old,int w,int h) {
+    int slot=live_slot(r,old);
+    if(!target_context(r)||slot<0||!r->textures[slot].target_fbo||r->target.id||glGetError()!=GL_NO_ERROR)return 0;
+    if(r->batch.quad_count&&r->batch.use_tex&&r->batch.current_tex==r->textures[slot].gl_id)eng_batch_flush(r);
+    if(glGetError()!=GL_NO_ERROR)return 0;
+    // 新旧両方が従来のGPU予算に収まる場合だけ先に作る。失敗時は旧画像を保持。
+    ENG_TexID next=eng_target_create(r,w,h);if(!next)return 0;
+    eng_free_texture(r,old);return next;
 }

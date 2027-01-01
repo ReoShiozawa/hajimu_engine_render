@@ -163,3 +163,45 @@ static Value fn_描画先共有RGBA(int argc,Value* a) {
     }
     system_module_close(module);return output?NUM((double)output):NUL;
 }
+
+static Value fn_描画先無効化(int argc,Value* a) {
+    int id;return BVAL(argc==1&&rgba_arg_int(a,INT_MAX,&id)&&eng_target_invalidate(g_r,(ENG_TexID)id));
+}
+static Value fn_描画先再構築(int argc,Value* a) {
+    int id,w,h;if(argc!=3||!rgba_arg_int(a,INT_MAX,&id)||!rgba_arg_int(a+1,4096,&w)||
+        !rgba_arg_int(a+2,4096,&h))return NUM(0);
+    return NUM(eng_target_rebuild(g_r,(ENG_TexID)id,w,h));
+}
+static Value fn_フォント代替設定(int argc,Value* a) {
+    int id;ENG_FontID choices[4];
+    if(argc!=2||!rgba_arg_int(a,INT_MAX,&id)||a[1].type!=VALUE_ARRAY||
+       a[1].array.length<0||a[1].array.length>4)return BVAL(false);
+    for(int i=0;i<a[1].array.length;++i) {
+        int value;if(!rgba_arg_int(a[1].array.elements+i,INT_MAX,&value))return BVAL(false);
+        choices[i]=(ENG_FontID)value;
+    }
+    return BVAL(eng_font_fallback(g_r,(ENG_FontID)id,choices,(uint32_t)a[1].array.length));
+}
+static Value fn_フォント字形元(int argc,Value* a) {
+    int id,cp;if(argc!=2||!rgba_arg_int(a,INT_MAX,&id)||!rgba_arg_int(a+1,0x10ffff,&cp))return NUM(0);
+    return NUM(eng_font_glyph_source(g_r,(ENG_FontID)id,(uint32_t)cp));
+}
+static Value fn_フォント倍率設定(int argc,Value* a) {
+    int id;float ratio;
+    return BVAL(argc==2&&rgba_arg_int(a,INT_MAX,&id)&&camera_arg_float(a+1,&ratio)&&eng_font_density(g_r,(ENG_FontID)id,ratio));
+}
+static Value fn_フォント倍率自動(int argc,Value* a) {
+    int id;return BVAL(argc==1&&rgba_arg_int(a,INT_MAX,&id)&&eng_font_density_auto(g_r,(ENG_FontID)id));
+}
+static Value fn_フォントアトラス再構築(int argc,Value* a) {
+    int id;return BVAL(argc==1&&rgba_arg_int(a,INT_MAX,&id)&&eng_font_invalidate_atlas(g_r,(ENG_FontID)id));
+}
+static Value fn_テキスト計測(int argc,Value* a) {
+    int id;ENG_TextMetrics m;
+    if(argc!=2||!rgba_arg_int(a,INT_MAX,&id)||a[1].type!=VALUE_STRING||!a[1].string.data||
+       a[1].string.byte_length<0||strlen(a[1].string.data)!=(size_t)a[1].string.byte_length||
+       !eng_text_measure(g_r,(ENG_FontID)id,a[1].string.data,&m))return NUL;
+    Value val=hajimu_array();
+    hajimu_array_push(&val,NUM(m.width));hajimu_array_push(&val,NUM(m.line_height));hajimu_array_push(&val,NUM(m.height));
+    hajimu_array_push(&val,NUM(m.lines));hajimu_array_push(&val,NUM(m.missing));return val;
+}
