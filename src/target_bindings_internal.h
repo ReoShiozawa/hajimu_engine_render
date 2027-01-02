@@ -135,3 +135,31 @@ static Value fn_描画転送統計(int argc,Value* a) {
     val.array.elements[0]=NUM((double)m.draw_calls);val.array.elements[1]=NUM((double)m.vertex_upload_bytes);
     return val;
 }
+
+/* GPUの読取結果→systemへの所有コピー。中間のi32ベクトルは作成しない。 */
+#include "hajimu_system_buffer_v2.h"
+static Value fn_描画先共有RGBA(int argc,Value* a) {
+    int id,x,y,w,h;
+    if(argc!=6||!g_r||!target_path(a)||!rgba_arg_int(a+1,INT_MAX,&id)||
+       !rgba_arg_int(a+2,4096,&x)||!rgba_arg_int(a+3,4096,&y)||
+       !rgba_arg_int(a+4,4096,&w)||!rgba_arg_int(a+5,4096,&h)||!w||!h)return NUL;
+    const size_t bytes=(size_t)w*h*4;
+    if(bytes>16u*1024u*1024u)return NUL;
+    SystemModuleHandle module=system_loaded_module(a->string.data);
+    if(!module)return NUL;
+    HsbApiV2 api={0};
+    int (*query)(uint32_t,size_t,HsbApiV2*)=(int(*)(uint32_t,size_t,HsbApiV2*))
+        SYSTEM_SYMBOL(module,"hajimu_system_buffer_api_v2");
+    uint64_t output=0;
+    if(query&&query(HSB_V2,sizeof(api),&api)==1&&api.abi_version==HSB_V2&&api.struct_size>=sizeof(api)&&
+       api.publish_copy&&api.close_handle) {
+        uint8_t* data=malloc(bytes);
+        if(data&&eng_target_read(g_r,(ENG_TexID)id,x,y,w,h,data,bytes)) {
+            HsbLayout layout={.dtype=HSB_U8,.endian=HSB_LITTLE,.rank=3,.shape={(uint64_t)h,(uint64_t)w,4}};
+            if(api.publish_copy(&layout,data,bytes,&output)!=HSB_OK)output=0;
+            if(output>9007199254740991ULL){api.close_handle(output);output=0;}
+        }
+        free(data);
+    }
+    system_module_close(module);return output?NUM((double)output):NUL;
+}
