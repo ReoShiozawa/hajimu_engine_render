@@ -186,6 +186,10 @@ bool eng_update_rgba(ENG_Renderer* r, ENG_TexID id, int x, int y, int w, int h,
                      const uint8_t* rgba, size_t bytes);
 /* 独立の2D描画先。通常のsprite/図形/文字描画を使った後、endで戻る。 */
 ENG_TexID eng_target_create(ENG_Renderer*,int width,int height);
+/* 実画像を未完成にする。元IDを維持するが次は全体のbegin/endで再描画。 */
+bool eng_target_invalidate(ENG_Renderer*,ENG_TexID);
+/* 古いIDを失効し、同時予算内で新しい未描画IDを返す。失敗0なら旧IDを維持。 */
+ENG_TexID eng_target_rebuild(ENG_Renderer*,ENG_TexID,int width,int height);
 bool eng_target_begin(ENG_Renderer*,ENG_TexID,float r,float g,float b,float a);
 /* 完成画像を保持し、左上原点の矩形内のみ消去・再描画する。範囲外は既存RGBAを保つ。 */
 bool eng_target_begin_region(ENG_Renderer*,ENG_TexID,int x,int y,int w,int h,float r,float g,float b,float a);
@@ -293,6 +297,18 @@ ENG_FontID eng_load_font_default(ENG_Renderer* r, float size);
 
 /** フォントを解放する */
 void       eng_free_font(ENG_Renderer* r, ENG_FontID id);
+/* 同サイズの読み込み済みfontを最大4件、優先順位付きで参照。所有権移動なし。 */
+bool eng_font_fallback(ENG_Renderer*,ENG_FontID primary,const ENG_FontID*,uint32_t count);
+/* codepointの実際の字形提供元。見つからない場合0（代替「?」とは別）。 */
+ENG_FontID eng_font_glyph_source(ENG_Renderer*,ENG_FontID primary,uint32_t codepoint);
+typedef struct {
+    float width,line_height,height;
+    uint32_t lines,missing;
+} ENG_TextMetrics;
+bool eng_text_measure(ENG_Renderer*,ENG_FontID,const char*,ENG_TextMetrics*);
+bool eng_font_density(ENG_Renderer*,ENG_FontID,float ratio);
+bool eng_font_density_auto(ENG_Renderer*,ENG_FontID);
+bool eng_font_invalidate_atlas(ENG_Renderer*,ENG_FontID);
 
 /** テキストを描画 */
 void eng_draw_text(ENG_Renderer* r, ENG_FontID fid,
