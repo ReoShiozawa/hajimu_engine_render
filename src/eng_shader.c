@@ -181,6 +181,8 @@ void eng_batch_flush(ENG_Renderer* r) {
     glDrawElements(GL_TRIANGLES,
                    b->quad_count * 6,
                    GL_UNSIGNED_INT, NULL);
+    ++r->metrics.draw_calls;
+    r->metrics.vertex_upload_bytes+=(uint64_t)b->quad_count*4*sizeof(ENG_Vertex);
     b->quad_count  = 0;
     b->current_tex = 0;
 }

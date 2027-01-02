@@ -92,7 +92,7 @@ typedef struct {
     GLfloat clear[4];
     GLboolean old_scissor,old_blend,depth,stencil,cull,srgb,color_mask[4];
     float camera[4];
-    ClipRect clips[32],previous_clip;
+    ClipRect clips[32],previous_clip,damage_floor;
     unsigned clip_depth;
 } TargetScope;
 struct ENG_Renderer {
@@ -138,6 +138,7 @@ struct ENG_Renderer {
 
     /* バッチ */
     ENG_Batch batch;
+    ENG_BatchMetrics metrics;
 
     /* テクスチャプール */
     ENG_TexEntry textures[ENG_MAX_TEXTURES];

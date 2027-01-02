@@ -39,6 +39,13 @@ static Value fn_描画先開始(int argc,Value* a) {
     for(int k=0;k<4;++k)if(!camera_arg_float(a+1+k,c+k))return BVAL(false);
     return BVAL(eng_target_begin(g_r,(ENG_TexID)id,c[0],c[1],c[2],c[3]));
 }
+static Value fn_描画先部分開始(int argc,Value* a) {
+    int id,x,y,w,h; float c[4];
+    if(argc!=9||!rgba_arg_int(a,INT_MAX,&id)||!rgba_arg_int(a+1,4096,&x)||!rgba_arg_int(a+2,4096,&y)||
+       !rgba_arg_int(a+3,4096,&w)||!rgba_arg_int(a+4,4096,&h)) return BVAL(false);
+    for(int k=0;k<4;++k)if(!camera_arg_float(a+5+k,c+k))return BVAL(false);
+    return BVAL(eng_target_begin_region(g_r,(ENG_TexID)id,x,y,w,h,c[0],c[1],c[2],c[3]));
+}
 static Value fn_描画先終了(int argc,Value* a){(void)argc;(void)a;return BVAL(eng_target_end(g_r));}
 static Value fn_描画先画素(int argc,Value* a) {
     int id,x,y,w,h;
@@ -102,4 +109,29 @@ static Value fn_ベジェ線描画(int argc,Value* a) {
         !read_color(a+3,rgba))return BVAL(false);
     float* p=path_coordinates(a,&n,4);if(!p)return BVAL(false);
     bool ok=n==4&&eng_stroke_bezier(g_r,p,width,error,rgba[0],rgba[1],rgba[2],rgba[3]);free(p);return BVAL(ok);
+}
+
+static Value fn_矩形群塗潰(int argc,Value* a) {
+    if(argc!=1)return BVAL(false);
+    int len=a->type==VALUE_ARRAY?a->array.length:a->type==VALUE_NUMERIC_ARRAY?a->numeric_array.length:-1;
+    if(len==0)return BVAL(eng_fill_rects(g_r,NULL,0));
+    if(len<0||len%8||len>16384*8)return BVAL(false);
+    int pairs=0;float* data=path_coordinates(a,&pairs,16384*4);
+    if(!data)return BVAL(false);
+    uint32_t count=(uint32_t)len/8; ENG_RectDraw* rects=malloc((size_t)count*sizeof(*rects));
+    if(!rects){free(data);return BVAL(false);}
+    for(uint32_t i=0;i<count;++i) {
+        float* q=data+i*8;
+        rects[i]=(ENG_RectDraw){q[0],q[1],q[2],q[3],q[4],q[5],q[6],q[7]};
+    }
+    bool ok=eng_fill_rects(g_r,rects,count); free(rects);free(data);return BVAL(ok);
+}
+static Value fn_描画転送統計(int argc,Value* a) {
+    if(argc!=1||a->type!=VALUE_BOOL)return NUL;
+    ENG_BatchMetrics m; if(!eng_batch_metrics(g_r,&m,a->boolean))return NUL;
+    Value val={0};val.array.elements=calloc(2,sizeof(Value));
+    if(!val.array.elements)return NUL;
+    val.type=VALUE_ARRAY;val.array.length=val.array.capacity=2;
+    val.array.elements[0]=NUM((double)m.draw_calls);val.array.elements[1]=NUM((double)m.vertex_upload_bytes);
+    return val;
 }

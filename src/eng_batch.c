@@ -102,6 +102,34 @@ void eng_fill_rect(ENG_Renderer* r,
     );
 }
 
+bool eng_fill_rects(ENG_Renderer* r,const ENG_RectDraw* rects,uint32_t n) {
+    if (!eng_context_active(r)||n>16384u||(n&&!rects)) return false;
+    // 全レコードを検証してから描画列を変更する。色や座標を暗黙に補正しない。
+    for(uint32_t i=0;i<n;++i) {
+        const ENG_RectDraw* q=rects+i;
+        if(!(q->x>=-1e9f&&q->x<=1e9f&&q->y>=-1e9f&&q->y<=1e9f&&
+             q->w>=0&&q->w<=1e9f&&q->h>=0&&q->h<=1e9f&&
+             q->r>=0&&q->r<=1&&q->g>=0&&q->g<=1&&q->b>=0&&q->b<=1&&q->a>=0&&q->a<=1)) return false;
+    }
+    // 画素座標との対応が自明な場合だけ、確実に外となる矩形を送らない。
+    bool cull=r->target.id && r->clip_active && r->cam_x==0 && r->cam_y==0 &&
+              r->cam_zoom==1 && r->cam_rot_deg==0;
+    const int top=r->target.h-r->clip_y-r->clip_h;
+    for(uint32_t i=0;i<n;++i) {
+        const ENG_RectDraw* q=rects+i;
+        if(cull && fabsf(q->x)<=16384 && fabsf(q->y)<=16384 && q->w<=16384 && q->h<=16384 &&
+           ((double)q->x+q->w<r->clip_x-1 || (double)q->y+q->h<top-1 ||
+                    q->x>r->clip_x+r->clip_w+1 || q->y>top+r->clip_h+1)) continue;
+        eng_fill_rect(r,q->x,q->y,q->w,q->h,q->r,q->g,q->b,q->a);
+    }
+    return true;
+}
+bool eng_batch_metrics(ENG_Renderer* r,ENG_BatchMetrics* out,bool reset) {
+    if(!eng_context_active(r)||!out)return false;
+    *out=r->metrics;if(reset)r->metrics=(ENG_BatchMetrics){0};
+    return true;
+}
+
 void eng_draw_rect(ENG_Renderer* r,
                    float x, float y, float w, float h,
                    float cr, float cg, float cb, float ca) {
@@ -214,8 +242,17 @@ void eng_draw_sprite_flip(ENG_Renderer* r, ENG_TexID id,
 static ClipRect clip_current(const ENG_Renderer* r) {
     return (ClipRect){r->clip_active,r->clip_x,r->clip_y,r->clip_w,r->clip_h};
 }
+static ClipRect clip_intersection(ClipRect a,ClipRect b) {
+    if(!a.active)return b;
+    if(!b.active)return a;
+    int x0=a.x>b.x?a.x:b.x,y0=a.y>b.y?a.y:b.y;
+    int x1=a.x+a.w<b.x+b.w?a.x+a.w:b.x+b.w;
+    int y1=a.y+a.h<b.y+b.h?a.y+a.h:b.y+b.h;
+    return (ClipRect){true,x0,y0,x1>x0?x1-x0:0,y1>y0?y1-y0:0};
+}
 static void clip_apply(ENG_Renderer* r,ClipRect c) {
     eng_batch_flush(r);
+    if(r->target.id) c=clip_intersection(c,r->target.damage_floor);
     r->clip_active=c.active;r->clip_x=c.x;r->clip_y=c.y;r->clip_w=c.w;r->clip_h=c.h;
     if(c.active){glEnable(GL_SCISSOR_TEST);glScissor(c.x,c.y,c.w,c.h);}
     else glDisable(GL_SCISSOR_TEST);
@@ -242,12 +279,7 @@ bool eng_clip_push(ENG_Renderer* r,float x,float y,float w,float h) {
     ClipRect c;
     if(!clip_convert(r,x,y,w,h,&c)||r->clip_depth>=32)return false;
     ClipRect previous=clip_current(r);
-    if(previous.active) {
-        int x0=c.x>previous.x?c.x:previous.x,y0=c.y>previous.y?c.y:previous.y;
-        int x1=c.x+c.w<previous.x+previous.w?c.x+c.w:previous.x+previous.w;
-        int y1=c.y+c.h<previous.y+previous.h?c.y+c.h:previous.y+previous.h;
-        c=(ClipRect){true,x0,y0,x1>x0?x1-x0:0,y1>y0?y1-y0:0};
-    }
+    c=clip_intersection(c,previous);
     r->clip_stack[r->clip_depth++]=previous;clip_apply(r,c);return true;
 }
 bool eng_clip_pop(ENG_Renderer* r) {

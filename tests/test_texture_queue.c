@@ -2,7 +2,7 @@
 #include <stdio.h>
 /* Uses a 1x1 in-memory texture. No external file or user input. */
 int main(void) {
-    ENG_Renderer *r = eng_create("Sprite queue regression", 64, 64);
+    ENG_Renderer *r = eng_create_hidden(64,64);
     if (!r) return 1;
     GLuint tex;
     const unsigned char red[] = {255, 0, 0, 255};
